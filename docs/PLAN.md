@@ -1,0 +1,185 @@
+# Pitagoras 2000 port: plan
+
+Status: draft, 2026-12-21. Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
+files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
+**[unconfirmed]** everything else.
+
+## 1. Decisions
+
+| Decision | Answer | Source |
+|---|---|---|
+| Target platforms | Windows, Linux, macOS (desktop only; no web, no mobile) | owner |
+| Fidelity bar | **Faithful look**: same windows, layouts, fonts, colours, wording and exact behaviour (scoring, answer checking, hints, navigation). Not pixel-identical; Borland's 3D widget look (BWCC) is reproduced by a Qt style, not by drawing every pixel ourselves. | owner |
+| Toolkit | Qt 6 Widgets (Core, Gui, Widgets, PrintSupport, Multimedia), LGPLv3, linked dynamically | owner |
+| Language / build | C++20, CMake; Python 3 for reference readers and test tools | proposed, see §9 |
+| Licence of new code | GPL-3.0-or-later | owner |
+| Assets | Never committed or shipped. The port reads the user's own **installed folder** at run time (no disc-image reader). | owner, guidelines rule 2 |
+| Help | Parse the user's `PIT.HLP` (WinHelp 4) at run time and show it in the app | owner |
+| Authoring/external tools (`notepad.exe`, `pbrush.exe`) | Analyse during RE first, then decide | owner |
+
+## 2. What the original is
+
+Inventory of the folder `Pitagoras 2000/` (83 files, 38 MB; git-ignored). `Pit2000.exe` MD5
+`1cd07aee6ad18ec125a5043b86ac75c2`, dated 2005-05-31; the data files are dated 2000. The two `.url`
+shortcuts (Komputer Świat, Nahlik Soft) suggest a 2005 magazine cover-disc edition **[unconfirmed]**.
+
+### Programs
+
+| File | What it is | Port |
+|---|---|---|
+| `Pit2000.exe` | Win16 NE, Borland Pascal 7 + OWL (window class `TurboWindow`), BWCC controls (`BorBtn`, `BorCheck`, `BorRadio`, `BorShade`, `BorDlg`). Imports KERNEL, USER, GDI, MMSYSTEM, KEYBOARD, TOOLHELP, WIN87EM. Resources: 154 bitmaps (toolbar and UI pieces such as `SQRT1`, `FRAC1`, `YES_B`, `AR_UP`), 2 menus (`PITMENU`, `PITMENU2`), print dialogs, 2 icons. **[data]** | Reimplement |
+| `HELP.BIN` | Win32 PE, Delphi (Borland 1983–97), uses CTL3D32. Started by the EXE as `\help.bin`. **[data]** | Reimplement the part that is used (§6, M6) |
+| `HLOAD.BIN` | Win32 PE, Delphi (Borland 1983–99). Started as `hload.bin "…" hlpindex`. **[data]** | Same |
+| `CTL3D32.DLL` | Microsoft redistributable | Drop |
+| `PIT.HLP`, `Pit.cnt` | WinHelp 4 help file and its contents (19 topics: menu, ranges, exercises, tests, results) | Parsed at run time, shown in the app (M6) |
+
+### Data formats (all **[data]**, checked with throwaway Python readers)
+
+| Format | Layout | Notes |
+|---|---|---|
+| `*.RES` (`01 'BRF' 01`) and `*.BNK`, `CONTROL.DAT` (`'GTSYS'`) | magic (5 bytes), u16 count, then per entry: u8 name length, name, u32 offset, u32 size. **Offsets are relative to byte 5.** | Every byte of all 14 archives is accounted for. |
+| Text inside archives (`*.EXF`, `PODR.DAT`, `MTREE.DAT`, `PIT.WRD`, …) | CP1250 text, **each byte XOR 0x04**. `.EXF` stores lines as u8 length + bytes; the others use CRLF lines. | Some small `.DAT` files (`BARS`, `LINK`, `SESSION`, `START`, `TESTS`, `EXT`, `GPOS`, `TREE_ID`) are plain length-prefixed records, not obfuscated. Not all decoded yet. |
+| Exercise markup (`.EXF`) | TeX-like: `\begin exercise/question/text/answer/help`, `[TP]` topic, `[TL]` title, `\points N`, `\length N`, answer lines `/C/ 49`, `/W/ 3`, `\evaluate`, hint steps separated by `[NX]`, each with `\lose N` (points lost for the hint), inline math `$…$` with `\frac`, `\sqrt`, `\cdot`, `^`, `–AB–` (length/absolute-value bars), `\textcolor`, `\window`, `\begin pictures`, custom macros (`\squarefn`, `\cubeoversqr`, `\sqrbsqrt`, `\sqroversqr`). | **The core of the port.** |
+| `*.WAV` in archives, `KOM_*.snf`, `sound*.SNC/SNW` | RIFF WAVE PCM: 8 bit at 8/11/22 kHz, 16 bit at 22 kHz, mono | Played as-is through Qt Multimedia |
+| `tlopit*.btm`, `GPH.RES` bitmaps | 24-bit BMP (backgrounds are 722×481) | No palette handling needed |
+| `Z-*.DAT` | Uncompressed AVI (raw BGR24, 115×160, 5 fps, 2–6 frames) | Decode by hand as a frame list; no codec needed |
+| `PIT-SMB.TTF` | "PitagorasSymbol" font for the math, plus Courier New | Loaded from the user's folder |
+| `BANK.CFG`, `PIT.CFG`, `PIT.LST`, `PIT.NAM`, `PIT.WTS`, `ZK.DAT` | Small config and state files | Decode in M2 |
+
+### Content structure **[data]**
+
+Two exercise banks, chosen by `BANK.CFG` (`pit-p.bnk` now):
+
+- **P** (`PIT-P.BNK` + `PIT-P5…P8.RES`, `PIT-PE.RES`): primary/lower-secondary levels.
+- **L** (`PIT-L.BNK` + `PIT-L1…L4.RES`, `PIT-LM.RES`): upper secondary levels and the matura exam.
+
+Each bank has a topic tree (`MTREE.DAT`, sections such as ALGEBRA and GEOMETRIA), a textbook (`PODR.DAT`,
+same markup), tests (`TESTS.DAT`), links and sessions. The EXE's UI strings name these parts: choosing
+a scope (school year), topics with Exercises / Textbook / Tests tabs, Examples, an answer window, the
+helper (hint) window, a calculator, results (current session, overall, progress, tests), a student list
+(`userlist.pit`), printing, and a picture editor (`pbrush.exe`, `notepad.exe` are launched for some
+functions) **[data, from strings]**.
+
+### Running the original **[obs]**
+
+- Wine 11.23 on this machine runs Win16 code. Headless runs (Xvfb, a dedicated prefix in the scratchpad)
+  work, and a Polish locale (`LANG=pl_PL.UTF-8`) shows the CP1250 text correctly.
+- The program currently stops at start-up with its own message "Wystąpił błąd o numerze 100" (Turbo
+  Pascal run-time error 100, disk read error), both from the repo folder and copied to the hard-coded
+  `C:\PIT-D\`. Likely a missing or empty file that the installer would have created. Fixing this is the
+  first task of M0.
+
+### Ghidra
+
+The Ghidra MCP bridge works: `Pit2000.exe` imports as `x86:LE:16:Protected Mode`, NE, with the Win16
+export names applied. The probe project was temporary; M0 creates the real one outside git.
+
+## 3. Architecture
+
+```
+core/        C++20, no Qt. Unit-tested, used by the CLI and the app.
+  vfs/       installed folder (later: ISO image); case-insensitive lookup
+  formats/   BRF/GTSYS archives, XOR text, CP1250 table, BMP, raw AVI, WAV header, config files
+  markup/    EXF/PODR parser into a document tree (exercise → questions → text/answer/help steps)
+  math/      math layout: boxes for fractions, roots, powers, bars; measured with the font's own metrics
+  answer/    answer checking (/C/, /W/, \evaluate, \length), the expression evaluator, scoring, hint penalties
+  model/     banks, topic tree, scopes, tests, sessions, students and results
+app/         Qt 6 Widgets front end
+  style/     QProxyStyle that draws BWCC-like buttons, check boxes, radios and shaded frames
+  views/     main window, topic window, exercise windows (QMdiArea, if the original is MDI), answer,
+             helper, examples, results, student list, textbook
+  render/    paints the math layout with QPainter; same code drives printing (QPrinter)
+  media/     WAV through QSoundEffect / QAudioSink; AVI frames as a QTimer-driven picture
+tools/       Python reference readers, Wine/Xvfb harness, comparison scripts
+cli/         pit-tool: dump any archive, file, exercise or layout as text or JSON; self-test
+docs/        this plan, format specs, RE notes (with Ghidra addresses)
+```
+
+Rules that follow from the guidelines and this title:
+
+- The core takes no UI decisions and never blocks; the app owns windows and timing.
+- CP1250 is converted by our own 128-entry table (Qt 6's converter needs ICU for CP1250, which not
+  every Qt build has).
+- The math layout measures glyphs from `PIT-SMB.TTF` itself (FreeType through Qt's `QRawFont`), so line
+  breaks and formula layout are the same on all three systems and in print.
+- Courier New is not shipped; use it if installed, else a metric-compatible font (Liberation Mono or
+  Cousine, both redistributable).
+- User data (`userlist.pit`, results, window positions, settings) goes to `QStandardPaths::AppDataLocation`,
+  never into the data folder. Importing an existing user's results from an original installation is a
+  port addition (see §9).
+- Dropped on purpose: `CTL3D32.DLL`, the installer, `C:\PIT-D\` path logic, launching `notepad.exe` and
+  `pbrush.exe` (decision after analysis, see §1), the demo-version checks.
+
+## 4. Milestones
+
+Each one ends with a comparison against the original, not just a build.
+
+| # | Milestone | Done when |
+|---|---|---|
+| M0 | **Ground work.** Repo skeleton (CMake, Qt 6, CI for the three platforms), `.gitignore` for data, Ghidra project and Wine prefix outside git, `tools/manifest.py`. Fix the start-up error 100 under Wine (file trace + Ghidra). `CLAUDE.md` pointing to the guidelines, this plan and the commands. | The original runs headless under Wine and a script takes a screenshot of its main window. |
+| M1 | **Formats.** Python reference readers and C++ readers for archives, XOR text, CP1250, BMP, AVI, all small `.DAT`/`.CFG` files; canonical dumps; `pit-tool dump`. Spec in `docs/formats.md`. | Python and C++ dumps are byte-identical over the whole folder; every file and every byte is explained. |
+| M2 | **Markup.** Full grammar of `.EXF` and `PODR.DAT` from all content plus the parser in the EXE (Ghidra); document tree; self-test that parses every exercise and resolves every picture and sound reference. | Zero unknown commands across all banks; parse tree dumps reviewed. |
+| M3 | **Math layout and rendering.** Layout rules from the EXE's renderer (spacing, fraction bars, root signs, sizes, colours, line breaks, `\window`); Qt painter; viewer mode `pit-app --show <bank>/<exercise>`. | Selected exercises match the original's screenshots in layout (positions within a small tolerance; same line breaks). |
+| M4 | **Answer checking and scoring.** Evaluator and comparison rules traced to code; points, hint penalties, grades ("Ocena … niedostateczny" etc.), session timing. Table-driven tests from the original's behaviour. | Every answer rule has a test; a scripted run in the original and in the port scores the same answers identically. |
+| M5 | **Main UI.** Main window, menus, toolbar bitmaps (loaded from the user's EXE), scope and topic selection, exercise windows, answer window, helper, examples, BWCC style. | The main screens look and behave like the original side by side (§7 checklist). |
+| M6 | **Everything else.** Tests, results and progress, student list, calculator, textbook, sounds, AVI helper animation, printing, help (`PIT.HLP` viewer), both banks. | Every menu item of `PITMENU` and `PITMENU2` is implemented or listed as dropped. |
+| M7 | **Packaging and polish.** Windows installer or zip (windeployqt), macOS app bundle (macdeployqt, signing per §9), Linux AppImage and/or Flatpak; first-run folder picker; keyboard behaviour; HiDPI. | Clean installs on all three systems run with a user-supplied data folder. |
+
+## 5. Reverse-engineering focus (Ghidra)
+
+Start from strings, not the entry point. In order of need:
+
+1. Start-up: which files are opened and why error 100 is raised (M0).
+2. Config and state files (`PIT.CFG`, `BANK.CFG`, `PIT.LST`, `START.DAT`, `wpos.dat`, `userlist.pit`).
+3. The markup parser (strings `\begin question`, `\evaluate`, `\length`, `\window`, `[NX]`).
+4. The math renderer (`\frac`, `\sqrt`, `pi 3.1415926`, font selection of `PitagorasSymbol`).
+5. Answer comparison, the expression evaluator and its number formatting (Turbo Pascal 6-byte `Real`
+   arithmetic and `Str`/`Val` rules matter for comparing numbers).
+6. Scoring, grades and results storage.
+7. Window layout: MDI or not, window sizes and positions, toolbar layout.
+
+Borland Pascal specifics: Pascal calling convention throughout, length-prefixed strings, OWL objects with
+VMTs. Notes go to `docs/re-notes.md` with `segment:offset` addresses and the NE segment number.
+
+## 6. The two Delphi helpers
+
+`HELP.BIN` and `HLOAD.BIN` are separate 32-bit programs started by the EXE with arguments. M0 records how
+they are started and what they show (their own window? the hint/helper? a help index?); M6 reimplements
+that inside the Qt app. They are analysed only as far as the port needs them.
+
+## 7. Testing
+
+1. **Formats:** Python vs C++ canonical dumps, `cmp` over the whole folder.
+2. **Self-test:** parse every exercise, lay out every formula, resolve every reference.
+3. **Behaviour:** table-driven tests for answer checking and scoring, built from traced rules and
+   confirmed with the original under Wine.
+4. **Screens:** a list of named screens; the original under Wine/Xvfb vs the port under Xvfb
+   (`QT_QPA_PLATFORM=offscreen` or xcb). Under the faithful-look bar the comparison is of layout (element
+   positions, line breaks, text), with a pixel-difference report for review; not a pixel-identical gate.
+5. **Platforms:** CI builds and runs 1–3 on Windows, Linux and macOS; screen tests on Linux.
+
+Screenshots, extracted data and the Ghidra database are never committed.
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| The answer evaluator has subtle rules (number formats, tolerance, Pascal `Real` rounding, Polish decimal comma). Wrong rules mark correct answers wrong. | Trace in Ghidra first; one test per rule; scripted comparison against the original (M4). |
+| Math layout is the largest unknown: the original's renderer may have many special cases. | Collect every construct used in the content (M2) before writing layout; implement only those. |
+| The original does not start under Wine (error 100). | First task of M0; fall back to Windows 98 in QEMU/86Box if Wine cannot run it. |
+| The folder is an installed copy; files the program created or deleted after installation may be missing, and other editions may differ. | Manifest with hashes; learn from the EXE which files it creates; the port creates its own state files. |
+| BWCC look in a Qt style may differ in detail. | Accepted under the faithful-look bar; use the EXE's own bitmaps where BWCC drew from bitmaps. |
+| Qt LGPLv3 obligations (dynamic linking, notices; macOS bundle). | Link dynamically; ship licence texts. |
+
+## 9. Open questions for the owner
+
+Answered on 2026-12-21: data source (installed folder), licence (GPL-3.0-or-later), help (parse `PIT.HLP`),
+authoring tools (analyse first). Still open:
+
+1. **Language and build:** C++20 + CMake + Python tools as proposed?
+2. **Port additions:** which conveniences, if any (e.g. import of results from an original install,
+   resizable windows, keyboard shortcuts)? All off by default under the faithful-look bar.
+3. **UI language:** Polish only, or translatable UI strings (the exercise content stays Polish)?
+4. **Releases:** binary releases on GitHub? macOS signing and notarisation need an Apple developer account.
+5. **Minimum platform versions** (e.g. Windows 10+, macOS 13+, current LTS distributions).
