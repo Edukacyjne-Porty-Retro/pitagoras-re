@@ -102,9 +102,10 @@ image once with `tools/wine/container.sh build`; needs rootless Podman):
 tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
 ```
 
-`--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `key K`, `type T`, `sleep N`,
+`--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `move X Y`, `key K`, `type T`, `sleep N`,
 `shot FILE`, `wnd FILE` for the window tree). `tools/wine/steps/textbook.steps` opens the first
-textbook topic. The image patches Wine's 16-bit USER so that choosing a student no longer crashes
+textbook topic, `tools/wine/steps/exercise.steps` an exercise (`move X Y` parks the pointer; keys go
+to the window under it). The image patches Wine's 16-bit USER so that choosing a student no longer crashes
 (`docs/re-notes.md`). Set `PIT_FONTS` to a folder with your own Arial for faithful text widths;
 `PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix.
 

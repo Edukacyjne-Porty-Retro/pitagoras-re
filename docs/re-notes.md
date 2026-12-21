@@ -180,6 +180,33 @@ gets no `WM_PAINT`, so no `WM_DRAWITEM` reaches the program, and mouse clicks ov
 panel. The keyboard still works on them. Whether this is a Wine bug or something the program does
 is open.
 
+The program registers its symbol font with `AddFontResource("C:\PIT-D\pit-smb.fot")` (string at
+1000:658e, called from 02ef:6658 under Wine). The user's folder has only `PIT-SMB.TTF`, so the call
+returns 0 and symbols come out in Arial (α as `a`, δ as `D`); the `.fot` was presumably made by the
+installer **[obs, unconfirmed for the installer]**. `setup.sh` copies `PIT-SMB.TTF` into the prefix's
+Fonts folder, which makes PitagorasSymbol available.
+
+Textbook topics are reached with `Down` in the Podręcznik list: 2 opens Przeksztalcenia, 4
+Nierownosci, 5 Funkcja_liniowa, 10 Trojkat (so the list holds more than the topics, probably
+headings; 9 opens nothing). `key Next` pages through a topic.
+
+Exercises (`tools/wine/steps/exercise.steps`): in the Zadania list, `Down` n then `Return` opens the
+set chooser for 1 Obliczenia liczbowe, 2 Przekształcenia algebraiczne, 3 Równania, 4 Nierówności,
+5 Funkcja liniowa, 6 Układy równań, 7 Zadania tekstowe, 8 Trygonometria, 11 Trójkąt, 12 Czworokąt,
+13 Okrąg, 14 Symetria, 16 Graniastosłup (9, 10 and 15 open nothing). In the chooser `Return` is OK;
+Escape does not close it, its Anuluj button (552, 505) does. The keys need the pointer over the
+main window: with no window manager X sends them to the window under the pointer. The exercise
+picked can differ from the chooser's preview (the preview showed `x^2y^3z`, the question
+`x^3y^2z`, of the same set).
+
+Runtime error 213 **[obs]**: once an exercise is open, the first mouse move over its window stops
+with "Runtime error 213 at 0023:03B1" (collection index out of range; logical segment 0x23 is
+1110, the collection code). The handler 1070:2957 compares `GetFocus` with its own window; when
+they differ it reads item `[+0xa7]` of the collection at DS:3abe (1110:026e) without checking the
+count, while the focus-owning path checks it (1070:2aae). Under Wine, activating the question window
+moves the focus to another window (01a4) before that collection is filled. That Windows behaves
+differently (order of focus, painting and synthetic mouse moves) is **[unconfirmed]**.
+
 Fonts: without Arial in the prefix Wine substitutes Liberation Sans, whose average width (OS/2
 xAvgCharWidth 1187 against Arial's 904) makes `CreateFont(16, 6)` text about 15 % narrower than
 with Arial (one line: 290 px against 340 px). For layout comparisons run with `PIT_FONTS` pointing at a folder with the user's own

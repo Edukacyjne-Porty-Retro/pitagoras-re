@@ -1,6 +1,6 @@
 # Pitagoras 2000 port: plan
 
-Status: M2 done, M3 in progress (2026-12-21): maths, text and picture layout done, function plots included ([render.md](render.md)); the number parser shared with M4 is approximated; the original now runs to a textbook page under the patched Wine harness, and the first textbook topic matches it to within 1 px per line (font widths and the `.ex` line fixed on the way); exercises and picture pages still to compare (the topic lists are not drawn under Wine, so they are reached by keyboard). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+Status: M2 done, M3 in progress (2026-12-21): maths, text and picture layout done, function plots included ([render.md](render.md)); the number parser shared with M4 is approximated; the original runs under the patched Wine harness, and four textbook topics (pictures and number lines included) and two exercise questions match it to within 1 px per row (font widths, `.ex` and `\inside` lines, the empty line after a picture and the measured width of `|` fixed on the way); window frames and the answer and hint windows are not compared yet (the latter belong to M4). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
 records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
 files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
 **[unconfirmed]** everything else.

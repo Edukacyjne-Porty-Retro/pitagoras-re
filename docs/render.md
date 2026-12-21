@@ -64,7 +64,9 @@ Other line classes and their effect on y **[code]**:
 | `.textcolor r,g,b` | Text colour for the rest of the page; takes no height. |
 | `.ex code` | Sent to the parent window (message 0x709), then the line is emptied and goes on as an empty text line: it takes a line (20 px) **[code 1030:4b2b–4bd1; obs: the textbook page starts one line down]**. |
 | `.bankpic`, `.respic`, `.controlpic` | The bitmap is loaded, then the line is emptied the same way and takes a line **[code 1030:4bd1–4c96]**; unused in the content. |
+| `\inside` | Takes a line (20 px) before the picture block it starts **[obs: relay trace of the textbook, the block's line top is 20 px below the line above]**; that a lone `\inside` (hints, followed by text or `\lose`) does the same is **[unconfirmed]**. |
 | picture lines | Collected for the picture pane, or with `\inside` drawn in place ([pictures](#pictures)). |
+| empty line right after a drawn picture | Takes no height **[obs: textbook topics Trojkat and Nierownosci, relay trace]**. A text line there takes its usual height (Funkcja_liniowa). Which code does this is not found yet. |
 
 ## Maths
 
@@ -171,7 +173,9 @@ drawn as yes/no bitmaps). That belongs to M4.
 On a text page, a picture is a run of consecutive lines that start with `\`, ended by the first line
 that does not, or that contains `\los` (`\lose`) **[code TextPage_Paint 1030:50c1–51bf, string
 1030:45be]**. The markup reader marks them as `picture` lines after an `inside` line
-(`docs/markup.md`). A block of one or two lines is skipped; only longer blocks are drawn
+(`docs/markup.md`). The block starts at the `\inside` line itself, so that line counts. A block of one
+or two lines is skipped; only longer blocks are drawn (no block in the content has only one or two
+picture lines, so the port, which counts picture lines only, draws the same)
 **[code 1030:51d8]**.
 
 The page draws a block in two passes **[code 1030:51e2–5379]**:
@@ -344,13 +348,22 @@ Notes **[code]** to the table:
   exp(e·ln p2)). Constants: step numerator 1.0 (1068:14cb), ±10000 (14e7, 14e3), 0.001 (151b),
   1000 (153f).
 
+### Checked against the original
+
+Under the Wine harness with the user's Arial (`docs/re-notes.md`), the textbook topics
+Obliczenia_liczbowe, Trojkat, Funkcja_liniowa and Nierownosci match the port to within 1 px per
+row, pictures included; a relay trace of Trojkat and Nierownosci gives the same line tops *y*,
+distances *d* and maxY as the port **[obs]**. The question windows of two exercises
+(`PIT-P7.RES/7PAL-01.EXF` exercise 2, `PIT-P5.RES/5TRO-01.EXF` exercise 2, counted from 0) match the
+port's text to within 1 px as well; their window frames are not compared yet **[obs]**.
+
 ### Consequences to check against the original
 
 - The picture is placed by the mapped point nearest to the line top, not by the window. For a
   number line (`\axis` with `\scale -5,-5,5,5`) that point is the axis itself, so the axis lies on
   the line top and the 20-pixel `\segment` hatch covers the text line above it (textbook
-  "Nierownosci"). The port draws it so; it should be checked against the original
-  **[unconfirmed]**.
+  "Nierownosci"). The original does the same **[obs: relay trace, the axis at the block's line top,
+  the hatch over the 20 px of the `\inside` line]**.
 - Axes are not mapped points either, so the tip of a y axis can touch the line above.
 
 ### Observations

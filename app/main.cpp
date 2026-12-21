@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <optional>
+#include <utility>
 
 namespace {
 
@@ -57,8 +58,10 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
                 pit::Rgb& color, pit::PictureAdvance advance = pit::PictureAdvance::Window)
 {
     std::vector<std::string> picture;
+    bool drewPicture = false;
     const auto flushPicture = [&] {
         if (picture.empty()) return;
+        drewPicture = picture.size() > 2;
         y += pit::layout_picture(picture, y, m, &ops, advance);
         picture.clear();
     };
@@ -69,13 +72,17 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
             continue;
         }
         flushPicture();
+        const bool afterPicture = std::exchange(drewPicture, false);
         switch (c.cls) {
         case pit::LineClass::Text:
         case pit::LineClass::CrText:
+            // An empty line right after a drawn picture takes no height (render.md#the-block).
+            if (afterPicture && line.empty()) break;
             y += pit::layout_text_line(line, kLeft, y, m, color, &ops);
             break;
         case pit::LineClass::ExLink:
         case pit::LineClass::Bitmap:
+        case pit::LineClass::Inside:
             // Emptied after their action, then drawn as an empty text line (render.md).
             y += pit::layout_text_line("", kLeft, y, m, color, &ops);
             break;

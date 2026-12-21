@@ -20,6 +20,13 @@ if [[ -d /fonts ]]; then
         -exec cp -t "$fontdir" {} +
 fi
 
+# The program registers its symbol font with AddFontResource("pit-smb.fot"); the user's folder has
+# only PIT-SMB.TTF, so that fails and Greek letters come out as Latin ones (docs/re-notes.md).
+# Installing the TrueType file in the prefix makes PitagorasSymbol available.
+fontdir="$WINEPREFIX/drive_c/windows/Fonts"
+mkdir -p "$fontdir"
+find "$PIT_DATA" -maxdepth 1 -type f -iname 'pit-smb.ttf' -exec cp -t "$fontdir" {} +
+
 # The program writes into its own folder (e.g. PIT.WTS), so it always runs on a copy.
 rm -rf "$PIT_INSTALL"
 cp -r "$PIT_DATA" "$PIT_INSTALL"
