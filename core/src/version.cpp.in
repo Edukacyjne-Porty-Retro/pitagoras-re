@@ -1,0 +1,10 @@
+#include "pit/version.hpp"
+
+namespace pit {
+
+std::string_view port_version()
+{
+    return "@PROJECT_VERSION@";
+}
+
+} // namespace pit

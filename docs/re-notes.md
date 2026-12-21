@@ -1,0 +1,106 @@
+# Reverse-engineering notes
+
+Addresses are Ghidra `segment:offset` for `Pit2000.exe` (MD5 `1cd07aee6ad18ec125a5043b86ac75c2`). Ghidra
+numbers NE segment *n* as `0x1000 + (n-1)*8`; the NE segment number is given in brackets. Evidence labels as
+in [PLAN.md](PLAN.md).
+
+## Recreating the Ghidra project
+
+1. Project `work/ghidra/pitagoras.gpr` (git-ignored). Import `Pit2000.exe` (Ghidra detects
+   `x86:LE:16:Protected Mode`, NE, and applies its Win16 `.exports` symbol files).
+2. Before the first analysis set: *Decompiler Parameter ID* on, its *Prototype Evaluation* `__stdcall16far`,
+   *Stack.Create Param Variables* on. Then run auto-analysis (about a minute).
+3. Borland Pascal procedures use the Pascal convention: arguments are pushed left to right and the callee
+   pops them. `__stdcall16far` gets the stack cleanup right but lists the parameters in **reverse**
+   order: Ghidra's `param_1` is the *last* Pascal argument.
+4. String constants live in the code segment as Pascal strings and are loaded as immediates
+   (`mov di, imm; push cs; push di`), so Ghidra makes no references to them. Find them with a byte search
+   (length byte + text), then search for the offset as an immediate.
+5. Far calls show as `lcall 0:ffff` in a raw `objdump` of a segment; only Ghidra resolves the
+   relocations.
+
+## Runtime library (Borland Pascal 7 for Windows) [NE 38, Ghidra 1128]
+
+**[code]**, named in the Ghidra project:
+
+| Address | Name | Rule |
+|---|---|---|
+| 1128:0388 | `RTL_IOResult` | returns `InOutRes` (`DS:33BE`) and clears it |
+| 1128:038f | `RTL_IOCheck` | `{$I+}` check: if `InOutRes ≠ 0`, run-time error `InOutRes` |
+| 1128:03c5 | `RTL_RangeOverflowError215` | run-time error 215 (arithmetic overflow, `{$Q+}`) |
+| 1128:03cb | `RTL_StackCheck` | `{$S+}` stack check, error 202 |
+| 1128:0d5f / 0da3 | `RTL_Assign` / `RTL_ResetRecSize` | `Assign`, `Reset(f, RecSize)` |
+| 1128:0e8e | `RTL_BlockRead` | `CX := Count·RecSize` (16-bit), `int 21h/3Fh`, then `Records := BytesRead div RecSize`; without a result variable, `Records ≠ Count` sets `InOutRes := 100` |
+| 1128:0ef6 | `RTL_Seek` | `int 21h/42h` at `Pos·RecSize` |
+| 1128:219e | `RTL_Move` | `Move` |
+
+The program's own exit handler (code near 1000:5fad) shows `"Wystąpił błąd o numerze <ExitCode>.
+Program zostanie zakończony."`, so the number is the Turbo Pascal run-time error code.
+
+## Start-up [NE 1, Ghidra 1000]
+
+`App_Startup` (1000:60e0) **[code]**:
+
+1. Opens `control.dat` and closes it again: an existence check only (`RTL_IOResult`; on failure it
+   beeps and halts).
+2. Creates the splash window `TSplashWindow_Init` (1000:5d33) with `n_wait.bmp`, a popup with style
+   `0x90800000` (`WS_POPUP|WS_VISIBLE|WS_BORDER`).
+3. Then reads `bank.cfg`, creates its fonts (`CreateFont` ×7) and continues (not traced yet).
+
+**[obs]** Before step 2 the program creates `pit.wts` and writes one byte (Wine `+int21` trace).
+
+## Archives [NE 25, Ghidra 10c0; NE 26, Ghidra 10c8]
+
+- `OpenDataFile` (10c8:0153): `Reset(f, 1)` on the name, first tried under a prefix path
+  (`10c8:0149`), then as given. **[code]**
+- `ResArchive_Open` (10c0:0588): opens the archive, seeks to 5, reads the entry count (capped at 0x3FF),
+  and builds a table of 12-byte entries {far pointer to name, offset + 5, size}. That is the "+5" rule
+  found from the data. If the archive cannot be opened, it shows a message and halts. **[code]**
+- `ResArchive_OpenEntry` (10c0:03c0): looks the name up. If found, it copies the archive's 128-byte
+  `FileRec` into the caller's and seeks to the entry; **if not found, it opens a loose file of that name
+  instead**. A port should keep that fallback in mind (a loose file overrides nothing; it is used only
+  for names missing from the archive). **[code]**
+- `Bmp_LoadFromFile` (1088:0169) [NE 18]: reads the 14-byte `BITMAPFILEHEADER`, allocates
+  `bfSize − 14`, reads the rest in 0x8000-byte chunks, builds the bitmap with `CreateDIBitmap`, and
+  returns width and height. **[code]**
+
+## Wine: start-up error 100 is a Wine bug
+
+Under Wine 11.23 (Arch, WoW64 mode: only `i386-windows`, no `i386-unix`) the program stops with error
+100 in `Bmp_LoadFromFile`, at its first `BlockRead` (14 bytes from `GPH.RES` at offset 438500).
+
+Evidence:
+
+- **[obs]** `+int21` trace: `LSEEK` to 438500 and `READ … 14 bytes` both succeed, and the very next API
+  call is `MessageBox` with error 100 (`+relay`). `LoadCursor`/`SetCursor` just before have return
+  addresses at offsets 0185/018b of the segment, matching 1088:0180/0186.
+- **[code]** `RTL_BlockRead` reads `RecSize` at `ES:[DI+4]` twice: before `int 21h` (for the multiply) and
+  after it (for the division).
+- **[obs]** At the `int 21h`, `CX = 000E`, so the multiply saw `RecSize = 1`, as set by
+  `Reset(f, 1)`. Wine's trace shows `DI=020E` and `ES=041F` (= `DS`) for both the seek and the read.
+- **[obs]** `winedbg` attached after the failure shows that `DS:020E` holds a table of far pointers
+  (`02EF:172F 02EF:159C …`), not a `FileRec`. So the `FileRec` is in the heap-allocated window object, at
+  `<object selector>:020E`, and the program is correct.
+- With `ES = DS` after `int 21h`, the division uses `DS:0212 = 02EF`: `14 div 0x2EF = 0 ≠ 14`, which gives
+  exactly error 100. Earlier `BlockRead`s in the same run worked because their `FileRec` was on the stack
+  (`ES = SS = DS` anyway).
+
+Conclusion: this Wine's 16-bit `int 21h` path (`__WINE_CALL_INT_HANDLER`) does not preserve `ES` for the
+caller. Not checked in Wine's source.
+
+**[obs]** Confirmation: the same files start normally under Debian's classic 32-bit Wine 10.0
+(`i386-unix`) in the container `tools/wine/Containerfile`: the splash, then the main window and the
+"Wybór ucznia" dialog. So the data and the program are fine, and the failure belongs to the host's Wine.
+Use the container for every run of the original. Never patch the EXE for this.
+
+## First screen **[obs]**
+
+From `tools/wine/container.sh tools/wine/run.sh` (1024×768 Xvfb):
+
+- Main window (title "Pitagoras"), maximised, with menu *Plik, Wyniki, Narzędzia, Opcje, Pomoc*, and a
+  toolbar of bitmap buttons with captions: *Zakres, Zadania, Sesja, Postępy, Testy, Drukuj, Notes,
+  Kalkulat., Wyjście, Pomoc*, then a sound toggle and a clock (`HH:MM:SS`).
+- The client area shows one of the `tlopit*.btm` backgrounds (3D shapes on a grid).
+- A modal dialog "Wybór ucznia": "Wybierz ucznia z listy lub dopisz nowego:", an edit field pre-filled
+  with "Uczeń" (the contents of `PIT.NAM`), an empty list, and buttons *OK, Usuń, Pomoc* in the BWCC
+  style.

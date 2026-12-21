@@ -1,1 +1,16 @@
+# The original program and its data: never committed (docs/PORTING_GUIDELINES.md, rule 2).
 Pitagoras 2000/
+
+# Ghidra database, Wine prefix, traces, screenshots and other derived material.
+work/
+
+# Builds
+build/
+build-*/
+out/
+CMakeUserPresets.json
+*.user
+
+# Python
+__pycache__/
+*.pyc

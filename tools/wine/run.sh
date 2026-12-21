@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Run the original headless under Xvfb, take a screenshot, and shut everything down.
+#
+#   tools/wine/run.sh [--shot FILE] [--wait SECONDS] [--log FILE] [--keep]
+#
+# --wait  seconds to let the program run before the screenshot (default 15)
+# --log   file for Wine's output; set WINEDEBUG (e.g. +int21,+relay) to trace
+# --keep  do not reset C:\PIT-D first (keep the state of the previous run)
+# Prints the visible top-level window titles. Exits non-zero if no window appeared.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+
+shot="" wait_s=15 log=/dev/null keep=0
+while (($#)); do
+    case "$1" in
+        --shot) shot="$2"; shift 2 ;;
+        --wait) wait_s="$2"; shift 2 ;;
+        --log)  log="$2"; shift 2 ;;
+        --keep) keep=1; shift ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+((keep)) || "$(dirname "${BASH_SOURCE[0]}")/setup.sh" >/dev/null
+
+# Start Xvfb on a free display.
+fifo="$(mktemp -u)"; mkfifo "$fifo"
+Xvfb -displayfd 3 -screen 0 1024x768x24 -nolisten tcp 3>"$fifo" >/dev/null 2>&1 &
+xvfb_pid=$!
+read -r -t 10 disp <"$fifo"; rm -f "$fifo"
+export DISPLAY=":$disp"
+
+cleanup() {
+    timeout 20 wineserver -k >/dev/null 2>&1 || true
+    kill "$xvfb_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+(cd "$PIT_INSTALL" && exec timeout $((wait_s + 30)) wine Pit2000.exe) >"$log" 2>&1 &
+
+sleep "$wait_s"
+titles="$(xdotool search --onlyvisible --name '.' getwindowname %@ 2>/dev/null | grep -v '^Default IME$' || true)"
+[[ -n "$shot" ]] && import -window root "$shot"
+echo "$titles"
+[[ -n "$titles" ]]

@@ -1,0 +1,18 @@
+# 32-bit Wine for running the original Pit2000.exe (Win16).
+#
+# Why: the host's Wine 11.23 (WoW64 mode) does not preserve ES across 16-bit int 21h, which breaks
+# Borland Pascal's BlockRead (docs/re-notes.md). A pure i386 Debian has a classic 32-bit Wine build.
+#
+#   podman build --arch 386 -t pitagoras-wine32 -f tools/wine/Containerfile tools/wine
+#
+# Holds tools only: the original's files are bind-mounted at run time, never copied into the image.
+FROM docker.io/i386/debian:trixie-slim
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        wine wine32 xvfb xdotool imagemagick locales fonts-liberation procps \
+ && sed -i 's/^# *pl_PL.UTF-8/pl_PL.UTF-8/' /etc/locale.gen \
+ && locale-gen \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV PIT_WINEARCH=win32

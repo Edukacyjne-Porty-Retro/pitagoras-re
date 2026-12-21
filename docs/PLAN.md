@@ -1,6 +1,6 @@
 # Pitagoras 2000 port: plan
 
-Status: draft, 2026-12-21. Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+Status: M0 done, M1 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
 records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
 files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
 **[unconfirmed]** everything else.
@@ -13,6 +13,7 @@ files, **[code]** traced in the EXE (with address), **[obs]** observed in the ru
 | Fidelity bar | **Faithful look**: same windows, layouts, fonts, colours, wording and exact behaviour (scoring, answer checking, hints, navigation). Not pixel-identical; Borland's 3D widget look (BWCC) is reproduced by a Qt style, not by drawing every pixel ourselves. | owner |
 | Toolkit | Qt 6 Widgets (Core, Gui, Widgets, PrintSupport, Multimedia), LGPLv3, linked dynamically | owner |
 | Language / build | C++20, CMake; Python 3 for reference readers and test tools | proposed, see §9 |
+| Environment for the original | Debian i386 Wine 10.0 in a rootless Podman container | owner, 2026-12-21 |
 | Licence of new code | GPL-3.0-or-later | owner |
 | Assets | Never committed or shipped. The port reads the user's own **installed folder** at run time (no disc-image reader). | owner, guidelines rule 2 |
 | Help | Parse the user's `PIT.HLP` (WinHelp 4) at run time and show it in the app | owner |
@@ -63,17 +64,22 @@ functions) **[data, from strings]**.
 
 ### Running the original **[obs]**
 
-- Wine 11.23 on this machine runs Win16 code. Headless runs (Xvfb, a dedicated prefix in the scratchpad)
-  work, and a Polish locale (`LANG=pl_PL.UTF-8`) shows the CP1250 text correctly.
-- The program currently stops at start-up with its own message "Wystąpił błąd o numerze 100" (Turbo
-  Pascal run-time error 100, disk read error), both from the repo folder and copied to the hard-coded
-  `C:\PIT-D\`. Likely a missing or empty file that the installer would have created. Fixing this is the
-  first task of M0.
+- Wine 11.23 on this machine runs Win16 code. Headless runs (`tools/wine/run.sh`: Xvfb, a prefix in
+  `work/wine`, the data copied to the hard-coded `C:\PIT-D\`) work, and a Polish locale shows the CP1250
+  text correctly.
+- The program stops at start-up with "Wystąpił błąd o numerze 100" (Turbo Pascal run-time error 100).
+  **Traced to a Wine bug**, not missing files: this Wine's 16-bit `int 21h` path returns with `ES = DS`,
+  and Borland's `BlockRead` reads the record size through `ES` after the call. Full evidence in
+  [re-notes.md](re-notes.md).
+- **Runs** in a container with Debian's classic 32-bit Wine 10.0 (`tools/wine/Containerfile`, rootless
+  Podman): main window, toolbar and the student-selection dialog appear. All runs of the original use
+  `tools/wine/container.sh tools/wine/run.sh`.
 
 ### Ghidra
 
-The Ghidra MCP bridge works: `Pit2000.exe` imports as `x86:LE:16:Protected Mode`, NE, with the Win16
-export names applied. The probe project was temporary; M0 creates the real one outside git.
+Project `work/ghidra/pitagoras.gpr` (git-ignored), analysed with the settings in
+[re-notes.md](re-notes.md); start-up, archive and BMP-loading functions and the Pascal runtime's I/O
+routines are named there. Bridge caveat: `close_project` leaves it stuck until Ghidra restarts.
 
 ## 3. Architecture
 
@@ -167,7 +173,7 @@ Screenshots, extracted data and the Ghidra database are never committed.
 |---|---|
 | The answer evaluator has subtle rules (number formats, tolerance, Pascal `Real` rounding, Polish decimal comma). Wrong rules mark correct answers wrong. | Trace in Ghidra first; one test per rule; scripted comparison against the original (M4). |
 | Math layout is the largest unknown: the original's renderer may have many special cases. | Collect every construct used in the content (M2) before writing layout; implement only those. |
-| The original does not start under Wine (error 100). | First task of M0; fall back to Windows 98 in QEMU/86Box if Wine cannot run it. |
+| The host's Wine cannot run the original (error 100, a Wine bug in 16-bit `int 21h`). | Solved: 32-bit Wine 10.0 in a Podman container. If a dispute needs a second oracle, Windows 3.1/9x in QEMU with the owner's own licence. Never patch the EXE. |
 | The folder is an installed copy; files the program created or deleted after installation may be missing, and other editions may differ. | Manifest with hashes; learn from the EXE which files it creates; the port creates its own state files. |
 | BWCC look in a Qt style may differ in detail. | Accepted under the faithful-look bar; use the EXE's own bitmaps where BWCC drew from bitmaps. |
 | Qt LGPLv3 obligations (dynamic linking, notices; macOS bundle). | Link dynamically; ship licence texts. |

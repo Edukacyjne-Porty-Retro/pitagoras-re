@@ -1,0 +1,73 @@
+# Pitagoras 2000 port
+
+Reimplementation of Pitagoras 2000 (Nahlik Soft, Win16, Borland Pascal 7) as a Qt 6 application for
+Windows, Linux and macOS. Licence: GPL-3.0-or-later.
+
+Read first:
+
+- [docs/PORTING_GUIDELINES.md](docs/PORTING_GUIDELINES.md): process rules (never commit the original's
+  files; reimplement from written rules, never translate decompiled code; label every claim with its
+  evidence).
+- [docs/PLAN.md](docs/PLAN.md): decisions, findings, architecture, milestones, open questions.
+- [docs/re-notes.md](docs/re-notes.md): reverse-engineering notes with Ghidra addresses.
+
+## Layout
+
+- `core/`: C++20, no Qt (formats, markup, math layout, answer checking).
+- `cli/`: `pit-tool`, dumps and checks; links only the core.
+- `app/`: Qt 6 Widgets front end.
+- `tests/`: CTest tests.
+- `tools/`: Python reference readers and the Wine harness. Run Python with `-I`.
+- `Pitagoras 2000/`: the user's installed copy of the original (git-ignored, read only).
+- `work/`: Ghidra project, Wine prefix, traces, screenshots (git-ignored).
+
+## Commands
+
+Build and test:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+Core only, without Qt:
+
+```bash
+cmake -S . -B build-core -DPIT_BUILD_APP=OFF && cmake --build build-core
+```
+
+Run the app headless:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras
+```
+
+File manifest of the original (names, sizes, hashes only):
+
+```bash
+python3 -I tools/manifest.py > docs/manifest.tsv
+```
+
+Run the original headless and take a screenshot. Always through the 32-bit Wine container (build the
+image once with `tools/wine/container.sh build`; needs rootless Podman):
+
+```bash
+tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
+```
+
+With a trace (filter it with `rg`, never read it whole):
+
+```bash
+WINEDEBUG=-all,+int21 tools/wine/container.sh tools/wine/run.sh --log work/trace.log
+```
+
+## Ghidra
+
+Project `work/ghidra/pitagoras.gpr`, program `Pit2000.exe`. Through the MCP bridge: never call
+`close_project` (it leaves the bridge stuck with "two or more projects active"; recovering needs a
+Ghidra restart). Save with `save_project` after renaming. Setup and conventions: `docs/re-notes.md`.
+
+## Known environment issue
+
+The original fails at start-up under the host's Wine 11.23 (WoW64) with error 100. That is a Wine bug
+(`int 21h` does not preserve ES), not the program's; see `docs/re-notes.md`. It runs under the
+container's 32-bit Wine 10.0, so never run it with the host's `wine`. Do not patch the EXE.
