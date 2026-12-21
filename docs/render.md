@@ -65,7 +65,7 @@ Other line classes and their effect on y **[code]**:
 | `.ex code` | Sent to the parent window (message 0x709), then the line is emptied and goes on as an empty text line: it takes a line (20 px) **[code 1030:4b2b–4bd1; obs: the textbook page starts one line down]**. |
 | `.bankpic`, `.respic`, `.controlpic` | The bitmap is loaded, then the line is emptied the same way and takes a line **[code 1030:4bd1–4c96]**; unused in the content. |
 | `\inside` | Takes a line (20 px) before the picture block it starts **[obs: relay trace of the textbook, the block's line top is 20 px below the line above]**; that a lone `\inside` (hints, followed by text or `\lose`) does the same is **[unconfirmed]**. |
-| picture lines | Collected for the picture pane, or with `\inside` drawn in place ([pictures](#pictures)). |
+| picture lines | Collected for the [picture pane](#the-picture-pane), or with `\inside` drawn in place ([pictures](#pictures)). |
 | empty line right after a drawn picture | Takes no height **[obs: textbook topics Trojkat and Nierownosci, relay trace]**. A text line there takes its usual height (Funkcja_liniowa). Which code does this is not found yet. |
 
 ## Maths
@@ -221,13 +221,17 @@ an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer argum
 even (`FISTP` in the default mode) **[code 1128:11d8]**.
 
 **`\window x1,y1,x2,y2`.** Left = 7·x1, right = 7·x2, top = *y* + round(7·y1·75/30),
-bottom = *y* + round(7·y2·75/30); if the line contains `n` (after its first `n` is removed), top and
-bottom are *y* + 7·y1 and *y* + 7·y2 instead. On a text page (flag DS:3a9e) the window then
-becomes: bottom = *y* + (bottom − top), right = right − left, left = 10, top = *y* + 10, which
-shrinks it by 10 pixels in each direction. The largest right edge is recorded as the picture's
+bottom = *y* + round(7·y2·75/30). On a text page (flag DS:3a9e) the window then becomes:
+bottom = *y* + (bottom − top), right = right − left, left = 10, top = *y* + 10, which shrinks it by
+10 pixels in each direction. Last, if the line contains `n` (after its first `n` is removed), top
+and bottom are *y* + 7·y1 and *y* + 7·y2, on a text page too **[code 1068:180d–1922]**. The largest right edge is recorded as the picture's
 width. Then sx = |(right − left)/rx| and sy = |(bottom − top)/ry| with the ranges rx, ry of the
 current scale (1 before any `\scale`). The clip region becomes the rectangle (left, top) to
 (right + 4, bottom + 3). DS:3a9c keeps the largest |bottom − top| **[code 1068:16b4–1a40]**.
+
+Every mapped point (both mappings below) with 0 ≤ X ≤ right also raises DS:3aa0 to X if larger,
+and with 0 ≤ Y ≤ bottom raises DS:3aa2 to Y; both start at 0 **[code 1068:158e, 1068:0bb5–0bec,
+1068:0c7d–0cb4, 1068:0738–076f, 1068:0847–087e]**. Only the picture pane uses them (below).
 
 **`\scale a,b,c,d`.** rx = |a| + |c|, ry = |b| + |d|; sx and sy are recomputed with the current
 window. The point (u, v) maps to X = round(left + |u − a|·sx), Y = round(top + |v − b|·sy)
@@ -292,6 +296,24 @@ instead jumps t by 3 more without plotting **[code 1068:6902–70e8]**. The soli
 the same angles are therefore half a turn apart.
 
 **`\cls`** does nothing **[code 1068:5d71]**.
+
+### The picture pane
+
+A question's `pictures` block is not drawn on a page: the exercise window's third toolbar button
+(axes) opens a pane titled "Obrazki" with it **[obs]**. Its paint handler fills the client area
+white (a stock-brush `Rectangle` 2 pixels beyond each edge) and runs `Picture_Draw` on the whole
+block with the line top *y* = 30 and the text-page flag DS:3a9e taken from the window object's byte
++0x44 **[code 1030:bc10]**. The first time, the same drawing runs on a `GetDC` DC and the outer
+window is then sized to (DS:3aa0 + 50) × (DS:3aa2 + 60), the largest mapped x and y within the
+windows **[code 1030:a39a–a44e]**. There is no measuring pass and no shift by *d*.
+
+For 7SYM-01 the flag is clear (window 1,1,21,9 clips to (7, 48)–(151, 191)), and the pane is
+505 × 405 **[obs, relay trace]**, as the port computes. The block's six windows, axes, points and labels match the port's
+`--pane` to within 1 pixel; the digits differ only in glyph rasterisation **[obs]**. No font is
+selected for the pane: its DC is shared with other windows of the class (same handle), and the
+digits come out at the base font's size, so the port draws them in the base font
+**[obs; that the font is inherited is unconfirmed]**. Where the pane is placed, and the
+size of its frame and caption, are not traced yet.
 
 ### Function plots
 

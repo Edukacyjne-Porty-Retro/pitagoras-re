@@ -21,6 +21,15 @@ enum class PictureAdvance { Window, Lowest };
 int layout_picture(const std::vector<std::string>& lines, int y, const FontMetrics& m,
                    std::vector<DrawOp>* ops, PictureAdvance advance = PictureAdvance::Window);
 
+// The picture pane ("Obrazki", render.md#the-picture-pane): a question's pictures block drawn in
+// the pane's client area from y = kPaneTop, without the text page's window rule. The pane's outer
+// window is sized to the largest mapped x + 50 by the largest mapped y + 60.
+constexpr int kPaneTop = 30;
+struct PaneSize {
+    int width = 0, height = 0;
+};
+PaneSize layout_pane(const std::vector<std::string>& lines, const FontMetrics& m, std::vector<DrawOp>* ops);
+
 // Argument n (1-based) of a picture line, as text and as a number (render.md, "Arguments").
 std::string picture_field(const std::string& line, int n);
 double picture_number(const std::string& field);

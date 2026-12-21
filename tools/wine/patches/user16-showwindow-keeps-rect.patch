@@ -1,0 +1,12 @@
+--- a/dlls/user.exe16/window.c
++++ b/dlls/user.exe16/window.c
+@@ -1236,6 +1236,9 @@
+ BOOL16 WINAPI SetWindowPos16( HWND16 hwnd, HWND16 hwndInsertAfter,
+                               INT16 x, INT16 y, INT16 cx, INT16 cy, WORD flags)
+ {
++    /* As in Windows 3.x and 9x: a window being shown or hidden is not moved or sized.
++     * 16-bit programs rely on it, e.g. SetWindowPos( hwnd, 0, 0, 0, 0, 0, SWP_SHOWWINDOW ). */
++    if (flags & (SWP_SHOWWINDOW | SWP_HIDEWINDOW)) flags |= SWP_NOMOVE | SWP_NOSIZE;
+     return SetWindowPos( WIN_Handle32(hwnd), full_insert_after_hwnd(hwndInsertAfter),
+                          x, y, cx, cy, flags );
+ }

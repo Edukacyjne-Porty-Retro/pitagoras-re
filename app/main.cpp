@@ -3,6 +3,7 @@
 //
 //   pitagoras --data <folder> --show <archive>/<member>[#exercise] [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<textbook>.DAT#<topic name or number> [--png <file>]
+//   pitagoras --data <folder> --show <archive>/<member>#<exercise> --pane [--png <file>]
 
 #include "pagepainter.hpp"
 
@@ -148,6 +149,27 @@ QImage renderTopic(const QString& data, const std::string& archive, const std::s
     return paintPage(fonts, ops, y);
 }
 
+// The picture pane of the exercise's first question with pictures, as its client area: the
+// outer window size from layout_pane, less a frame and caption whose sizes are not traced yet.
+QImage renderPane(const QString& data, const std::string& archive, const std::string& member, int number)
+{
+    const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
+    if (number < 1 || static_cast<std::size_t>(number) > f.exercises.size() || !f.exercises[number - 1])
+        throw pit::FormatError("no exercise " + std::to_string(number) + " in " + member);
+    for (const auto& q : f.exercises[number - 1]->questions) {
+        if (!q.pictures) continue;
+        PageFonts fonts = openFonts(data);
+        std::vector<pit::DrawOp> ops;
+        const pit::PaneSize size = pit::layout_pane(*q.pictures, fonts, &ops);
+        QImage img(size.width, size.height, QImage::Format_RGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        paintOps(p, fonts, ops);
+        return img;
+    }
+    throw pit::FormatError("exercise " + std::to_string(number) + " in " + member + " has no pictures");
+}
+
 QImage renderExercise(const QString& data, const std::string& archive, const std::string& member, int number)
 {
     const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
@@ -187,7 +209,9 @@ int main(int argc, char** argv)
                                      QStringLiteral("exercise"));
     const QCommandLineOption pngOpt(QStringLiteral("png"), QStringLiteral("Save the page as PNG and quit."),
                                     QStringLiteral("file"));
-    cli.addOptions({dataOpt, showOpt, pngOpt});
+    const QCommandLineOption paneOpt(QStringLiteral("pane"),
+                                     QStringLiteral("Show the exercise's picture pane instead of its text."));
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt});
     cli.process(app);
 
     QMainWindow window;
@@ -206,9 +230,12 @@ int main(int argc, char** argv)
         const QString which = hash < 0 ? QStringLiteral("1") : spec.mid(hash + 1);
         QImage page;
         try {
-            page = endsWithDat(member.toStdString())
-                       ? renderTopic(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which)
-                       : renderExercise(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
+            if (endsWithDat(member.toStdString()))
+                page = renderTopic(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which);
+            else if (cli.isSet(paneOpt))
+                page = renderPane(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
+            else
+                page = renderExercise(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
         } catch (const std::exception& e) {
             std::fprintf(stderr, "pitagoras: %s\n", e.what());
             return 1;

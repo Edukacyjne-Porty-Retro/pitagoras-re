@@ -7,7 +7,7 @@
 # --log   file for Wine's output; set WINEDEBUG (e.g. +int21,+relay) to trace
 # --keep  do not reset C:\PIT-D first (keep the state of the previous run)
 # --steps file of UI steps run after --wait, one per line (screen coordinates of the 1024x768 display):
-#         click X Y | dclick X Y | move X Y | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
+#         click X Y | dclick X Y | move X Y | focus | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
 #         | wnd FILE [HWND] (the window tree, or one window in detail, from winedbg "info wnd")
 # Prints the visible top-level window titles. Exits non-zero if no window appeared.
 set -euo pipefail
@@ -50,6 +50,9 @@ if [[ -n "$steps" ]]; then
             click)  read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" click 1; sleep 1 ;;
             dclick) read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" click --repeat 2 1; sleep 1 ;;
             move)   read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" ;;
+            # focus: give the keyboard to the window under the pointer for good, so that keys
+            # still reach it after the pointer moves away (no window manager: focus follows it).
+            focus)  eval "$(xdotool getmouselocation --shell)"; xdotool windowfocus --sync "$WINDOW" ;;
             key)    xdotool key $rest; sleep 1 ;;
             type)   xdotool type --delay 50 "$rest"; sleep 1 ;;
             sleep)  sleep "$rest" ;;

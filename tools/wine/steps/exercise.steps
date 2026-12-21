@@ -1,8 +1,7 @@
 # Opens an exercise in the original, from a fresh install: confirm the preset student, confirm the
 # scope (Zakres), switch to Podręcznik and back so the Zadania list has the focus, park the mouse
 # over the main window (without a window manager, keys go to the window under the pointer), pick
-# the second set (Przekształcenia algebraiczne) and confirm the chooser. A "Runtime error 213" box
-# follows under Wine (docs/re-notes.md); the question window is drawn behind it.
+# the second set (Przekształcenia algebraiczne) and confirm the chooser.
 click 421 475
 sleep 6
 click 60 100

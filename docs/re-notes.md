@@ -174,11 +174,18 @@ not touched. Steps for reproducing it with stock Wine: build the image with
 
 With the patched image, `tools/wine/steps/textbook.steps` opens the first textbook topic from a
 fresh install (confirm the student, confirm *Zakres*, the *Podręcznik* tab, then `Down` and
-`Return`). The topic lists in the *Tematy* panel are owner-drawn list boxes (style 0x54200110);
-under Wine they get their items (`LB_INSERTSTRING` succeeds) but are never painted: the shown list
-gets no `WM_PAINT`, so no `WM_DRAWITEM` reaches the program, and mouse clicks over it go to the
-panel. The keyboard still works on them. Whether this is a Wine bug or something the program does
-is open.
+`Return`). The topic lists in the *Tematy* panel are owner-drawn list boxes (style 0x54200110).
+
+Windows shown with a zero rectangle: the program shows and hides many windows with
+`SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_SHOWWINDOW)` (or `SWP_HIDEWINDOW`) and no `SWP_NOSIZE`
+**[obs, relay trace: 20 calls with flags 0x0080, 14 with 0x0040]**. Windows does not move or size
+a window when either flag is set (SetWindowPos remarks in the Win32 documentation); stock Wine
+10's 16-bit `SetWindowPos` passes the call on and the windows become 0×0. With stock Wine the
+*Tematy* lists then get their items but are never painted (no `WM_PAINT`, so no `WM_DRAWITEM`;
+clicks go to the panel), and an open exercise stops with runtime error 213 (below). The image
+patches `SetWindowPos16` to add `SWP_NOMOVE | SWP_NOSIZE` with either flag
+(`tools/wine/patches/user16-showwindow-keeps-rect.patch`); with it the lists are painted and take
+clicks, and the error is gone **[obs]**.
 
 The program registers its symbol font with `AddFontResource("C:\PIT-D\pit-smb.fot")` (string at
 1000:658e, called from 02ef:6658 under Wine). The user's folder has only `PIT-SMB.TTF`, so the call
@@ -199,13 +206,19 @@ main window: with no window manager X sends them to the window under the pointer
 picked can differ from the chooser's preview (the preview showed `x^2y^3z`, the question
 `x^3y^2z`, of the same set).
 
-Runtime error 213 **[obs]**: once an exercise is open, the first mouse move over its window stops
+Runtime error 213 **[obs, stock Wine only]**: once an exercise is open, the first mouse move over its window stops
 with "Runtime error 213 at 0023:03B1" (collection index out of range; logical segment 0x23 is
 1110, the collection code). The handler 1070:2957 compares `GetFocus` with its own window; when
 they differ it reads item `[+0xa7]` of the collection at DS:3abe (1110:026e) without checking the
-count, while the focus-owning path checks it (1070:2aae). Under Wine, activating the question window
-moves the focus to another window (01a4) before that collection is filled. That Windows behaves
-differently (order of focus, painting and synthetic mouse moves) is **[unconfirmed]**.
+count, while the focus-owning path checks it (1070:2aae). Under stock Wine the focus is on another
+window (01a4) when the move arrives, and the collection is empty; with the `SetWindowPos16` patch
+above the error does not occur, so the zero-sized windows were behind it **[obs]**.
+
+The picture pane (`tools/wine/steps/pane.steps`): in the Zadania list, double-click *Symetria*,
+`Return` in the chooser, then the exercise toolbar's third button (axes, at (417, 162) when the
+exercise window is at its first place) opens "Obrazki". The toolbar's sixth button (page) starts
+Notepad on `zadanie.txt`. With no window manager, `winedbg "info wnd"` lists the windows, but in a
+Wine virtual desktop (`explorer /desktop`) it sees only the desktop's own **[obs]**.
 
 Fonts: without Arial in the prefix Wine substitutes Liberation Sans, whose average width (OS/2
 xAvgCharWidth 1187 against Arial's 904) makes `CreateFont(16, 6)` text about 15 % narrower than

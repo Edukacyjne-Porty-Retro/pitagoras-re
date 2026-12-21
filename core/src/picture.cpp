@@ -52,7 +52,10 @@ void erase_first(std::string& s, char c)
 
 class Interp {
 public:
-    Interp(int y, const FontMetrics& m, std::vector<DrawOp>* ops) : y_(y), m_(m), ops_(ops) {}
+    Interp(int y, const FontMetrics& m, std::vector<DrawOp>* ops, bool text_page = true)
+        : y_(y), m_(m), ops_(ops), text_page_(text_page)
+    {
+    }
 
     void run(const std::vector<std::string>& lines)
     {
@@ -67,6 +70,8 @@ public:
     int min_distance() const { return min_d_; }
     int max_height() const { return max_h_; }
     int max_y() const { return max_y_; }
+    int extent_x() const { return extent_x_; }
+    int extent_y() const { return extent_y_; }
 
 private:
     // --- Arguments -----------------------------------------------------------------------------
@@ -87,15 +92,27 @@ private:
         min_d_ = std::min(min_d_, std::abs(r - y_));
         if (!axes_ && std::abs(r) > max_y_) max_y_ = r;
     }
-    int X(double u) const { return rnd(left_ + std::abs(u - a_) * sx_); }
+    // The largest mapped x and y that lie within the current window's right and bottom edges
+    // (DS:3aa0, DS:3aa2); the picture pane is sized from them (render.md, "The picture pane").
+    static void note_extent(int r, int edge, int& extent)
+    {
+        if (r >= 0 && r > extent && r <= edge) extent = r;
+    }
+    int X(double u)
+    {
+        const int r = rnd(left_ + std::abs(u - a_) * sx_);
+        note_extent(r, right_, extent_x_);
+        return r;
+    }
     int Y(double v)
     {
         const int r = rnd(top_ + std::abs(v - b_) * sy_);
         note_y(r);
+        note_extent(r, bottom_, extent_y_);
         return r;
     }
     // The axis mapping (render.md, "Axis mapping"), quirks included.
-    int AX(double u) const
+    int AX(double u)
     {
         int r = rnd(left_ + std::abs(u - a_) * sx_);
         if (a_ < 0) {
@@ -106,6 +123,7 @@ private:
             if (u > a_) r = rnd(left_ - (u - a_) * sx_);
             if (u < c_) r = rnd(right_ + (c_ - u) * sx_);
         }
+        note_extent(r, right_, extent_x_);
         return r;
     }
     int AY(double v)
@@ -120,6 +138,7 @@ private:
             if (v < b_) r = rnd(bottom_ + (b_ - v) * sy_);
         }
         note_y(r);
+        note_extent(r, bottom_, extent_y_);
         return r;
     }
 
@@ -216,11 +235,12 @@ private:
         top_ = y_ + rnd(7 * inum(s, 2) * 75 / 30.0);
         right_ = 7 * inum(s, 3);
         bottom_ = y_ + rnd(7 * inum(s, 4) * 75 / 30.0);
-        // On a text page (DS:3a9e).
-        bottom_ = bottom_ - top_ + y_;
-        right_ = right_ - left_;
-        left_ = 10;
-        top_ = y_ + 10;
+        if (text_page_) {  // DS:3a9e
+            bottom_ = bottom_ - top_ + y_;
+            right_ = right_ - left_;
+            left_ = 10;
+            top_ = y_ + 10;
+        }
         std::string t = s.substr(0, 100);
         erase_first(t, 'n');
         if (has(t, "n")) {
@@ -458,6 +478,7 @@ private:
     int y_;
     const FontMetrics& m_;
     std::vector<DrawOp>* ops_;
+    bool text_page_;
     int left_ = 0, top_ = 0, right_ = 0, bottom_ = 0;
     double sx_ = 0, sy_ = 0, rx_ = 1, ry_ = 1;
     double a_ = 0, b_ = 0, c_ = 0, d_ = 0;
@@ -468,6 +489,7 @@ private:
     double y_plot_ = 0;  // one y for the whole picture (render.md, "Function plots")
     int max_h_ = 0;
     int min_d_ = 20000;
+    int extent_x_ = 0, extent_y_ = 0;
 };
 
 }  // namespace
@@ -589,6 +611,18 @@ int layout_picture(const std::vector<std::string>& lines, int y, const FontMetri
     }
     if (advance == PictureAdvance::Lowest) return std::abs(draw.max_y() - y) + 17;
     return draw.max_height() - 6;
+}
+
+PaneSize layout_pane(const std::vector<std::string>& lines, const FontMetrics& m, std::vector<DrawOp>* ops)
+{
+    Interp draw(kPaneTop, m, ops, false);
+    draw.run(lines);
+    if (ops) {
+        DrawOp op;
+        op.kind = DrawOp::Kind::Clip;
+        ops->push_back(std::move(op));
+    }
+    return {draw.extent_x() + 50, draw.extent_y() + 60};
 }
 
 }  // namespace pit

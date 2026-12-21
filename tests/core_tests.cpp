@@ -322,6 +322,19 @@ void test_picture()
     check(pit::layout_picture(square, 2, m, nullptr, pit::PictureAdvance::Lowest) == 108,
           "picture: textbook advance is the lowest y + 17");
 
+    // The picture pane (render.md#the-picture-pane): windows keep their place (left 7, top
+    // 30 + round(17.5) = 48, right 147, bottom 30 + round(157.5) = 188; 14 pixels a unit), and
+    // the pane is sized from the largest mapped x and y within the window: B lies outside it.
+    ops.clear();
+    const pit::PaneSize pane = pit::layout_pane(
+        {"\\window 1,1,21,9", "\\scale -5,5,5,-5", "\\text 4,-4,A", "\\text 6,-6,B"}, m, &ops);
+    got.clear();
+    for (const auto& op : ops) got.push_back(pit::describe(op));
+    check(got == std::vector<std::string>{"clip 7,48,151,191", "text base 133,174 \"A\"",
+                                          "text base 161,202 \"B\"", "clip none"},
+          "pane: operations");
+    check(pane.width == 133 + 50 && pane.height == 174 + 60, "pane: size from the largest mapped x and y");
+
     // Arguments are expressions (the plots use fractions of pi).
     check(std::abs(pit::picture_number("1/6") - 1.0 / 6) < 1e-12, "picture: 1/6");
     check(std::abs(pit::picture_number("-1/3") + 1.0 / 3) < 1e-12, "picture: -1/3");

@@ -7,9 +7,14 @@
 #
 # Holds tools only: the original's files are bind-mounted at run time, never copied into the image.
 #
-# Wine is patched in one place, the 16-bit USER (patches/user16-system-cursors.patch): the original
-# destroys the system wait cursor, and stock Wine then frees that handle's memory even after giving
-# it to the program's heap, which crashes the program once a student is chosen (docs/re-notes.md).
+# Wine is patched in one place, the 16-bit USER (patches/*.patch, applied in name order;
+# docs/re-notes.md):
+# - user16-system-cursors: the original destroys the system wait cursor, and stock Wine then frees
+#   that handle's memory even after giving it to the program's heap, which crashes the program once
+#   a student is chosen.
+# - user16-showwindow-keeps-rect: the original shows and hides windows with
+#   SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_SHOWWINDOW); Windows then keeps the window's rectangle,
+#   stock Wine makes it 0x0, so lists and the answer editor are never drawn.
 # The patched module is built from Debian's own source of the installed Wine. Pass
 # --build-arg PATCH_USER16=0 for stock Wine, and --build-arg BASE=… for another Debian release
 # (bookworm: Wine 8.0; the patch is written for 10.0), and pick the image with PIT_WINE_IMAGE.
@@ -29,7 +34,7 @@ RUN mkdir -p /out /build && if [ "$PATCH_USER16" = 1 ]; then \
 COPY patches/ /patches/
 RUN if [ "$PATCH_USER16" = 1 ]; then \
     cd /build/wine-*/ \
- && patch -p1 < /patches/user16-system-cursors.patch \
+ && for p in /patches/*.patch; do patch -p1 < "$p" || exit 1; done \
  && dh_autoreconf > /out/autoreconf.log 2>&1 \
  && debian/rules override_dh_auto_configure > /out/configure.log 2>&1 \
  && make -j"$(nproc)" dlls/user.exe16/all > /out/make.log 2>&1 \
