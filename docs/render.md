@@ -44,6 +44,11 @@ the tables it uses:
    tmAveCharWidth = round(xAvgCharWidth × ppem / unitsPerEm). For all three fonts that ratio
    is 1 (6/6, 5/5, 7/7), so the program's widths change nothing.
 
+The line heights the layout uses are the requested cell heights in the table, not Wine's
+tmHeight: for PitagorasSymbol at 15 ppem Wine would report 15 + 3 = 18, but the traced line tops
+around symbols fit 19 **[obs: relay traces of Trojkat, Nierownosci and 5TAS-01; Wine's tmHeight
+from the rule above, not traced]**. The port keeps 19.
+
 With this rule every text draw of the textbook pages Trojkat (837) and Nierownosci (842) and of a
 question of 5TAS-01 lands at the traced position, maths included. The glyphs are drawn aliased:
 Arial's `gasp` table asks for no grey levels from 9 to 16 pixels per em, so no smoothing applies
@@ -78,7 +83,7 @@ Other line classes and their effect on y **[code]**:
 
 | Line | Effect |
 |---|---|
-| `[NX]` | y += 10, a 1 px rule across the page (text pages; not in help), y += 10. |
+| `[NX]` | y += 10, a 1 px rule across the page, y += 10 **[code 1030:54b7–5598]**. A page object with flag +0x8d set skips the rule but keeps the 20 px; which windows set it is **[unconfirmed]** (the textbook and the hints window do not: their rules are in the relay traces). The hints window ("Wskazówki") draws the same rule after the last revealed line, where the next hint page would start: for 7SYM-01 at y = 216, 10 px below the last line **[obs: relay trace; code: the line index reaching the revealed count takes the same branch]**. The rule runs to the window's width (389 px in the hints window). Before the first rule, when a further condition holds (local 0xfc0b), the original adds 20 px and draws something from DS:1764 38 px above; what that is **[unconfirmed]** (not in the traced pages). |
 | `.play` | Becomes an entry in the sound list ("komentarz N"); the line and an empty line after it take no height (y −= 14 each). |
 | `.textcolor r,g,b` | Text colour for the rest of the page; takes no height. |
 | `.ex code` | Sent to the parent window (message 0x709), then the line is emptied and goes on as an empty text line: it takes a line (20 px) **[code 1030:4b2b–4bd1; obs: the textbook page starts one line down]**. |
@@ -408,7 +413,10 @@ distances *d* and maxY as the port **[obs]**. The question windows of two exerci
 port's text to within 1 px as well; their window frames are not compared yet **[obs]**. With the font rule and the `Real` rounding above, the comparison is exact: every `TextOut`
 and line segment of the traced pages (Trojkat, Nierownosci, the question of
 `PIT-P5.RES/5TAS-01.EXF` exercise 3) is at the position the port computes (`--ops` prints them)
-**[obs, relay traces]**.
+**[obs, relay traces]**. The same holds for the picture pane of `PIT-P7.RES/7SYM-01.EXF` (size
+505 × 405 and its drawing) and for that exercise's hints page (`--hint`): all its text, the three
+overlapping coordinate systems and the closing rule are where the port puts them; only the rule's
+length differs, since the port draws to its page width **[obs, relay trace]**.
 
 ### Consequences to check against the original
 

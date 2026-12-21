@@ -79,6 +79,10 @@ Rules written up in [markup.md](markup.md).
 - `HelpPages_Prepare` (1030:2ef6): `\inside`, `\firstfree`, the leading `[NX]`.
 - `TextPage_Paint` (1030:4622): the line classes; the math segments go to 1078:0ab1 (measure) and
   1078:0617 (draw). Its keywords are at 1030:45ba–461c.
+  Page rule at 1030:54b7–5598: a line containing `[NX]` (string 1030:460c), or the line index
+  reaching the revealed count (local 0xfcd2, from object +0xa8 + 1), adds 10 to y (object +0x8f),
+  draws MoveTo(0, y)/LineTo(+0x2d, y) unless object +0x8d is set, then adds 10 again. Seen in the
+  hints window's trace (`render.md#text-pages`).
 - `Picture_Draw` (1068:1572): one `RTL_Pos` test per keyword, keywords from 1068:144f; a
   near-copy at 1068:8224 measures (1068:823c).
 - Math substitution table: 1130:21f4, entries of 23 bytes (`string[10]` name, `string[11]`

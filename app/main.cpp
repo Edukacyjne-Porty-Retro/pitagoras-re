@@ -4,6 +4,7 @@
 //   pitagoras --data <folder> --show <archive>/<member>[#exercise] [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<textbook>.DAT#<topic name or number> [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<member>#<exercise> --pane [--png <file>]
+//   pitagoras --data <folder> --show <archive>/<member>#<exercise> --hint [--png <file>]
 // --ops prints the page's drawing operations, laid out with the real fonts, to stdout.
 
 #include "pagepainter.hpp"
@@ -64,6 +65,17 @@ std::optional<pit::Rgb> parseColor(const std::string& line)
 }
 
 // Lays out a block of text lines and pictures (docs/render.md); returns the y after it.
+// y += 10, a 1 px rule across the page, y += 10 (render.md#text-pages).
+int pageRule(int y, std::vector<pit::DrawOp>& ops)
+{
+    y += 10;
+    pit::DrawOp op;
+    op.kind = pit::DrawOp::Kind::Polyline;
+    op.points = {0, y, kPageWidth, y};
+    ops.push_back(op);
+    return y + 10;
+}
+
 int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
                 pit::Rgb& color, pit::PictureAdvance advance = pit::PictureAdvance::Window)
 {
@@ -99,15 +111,9 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
         case pit::LineClass::Color:
             if (auto rgb = parseColor(line)) color = *rgb;
             break;
-        case pit::LineClass::Page: {
-            y += 10;
-            pit::DrawOp op;
-            op.kind = pit::DrawOp::Kind::Polyline;
-            op.points = {0, y, kPageWidth, y};
-            ops.push_back(op);
-            y += 10;
+        case pit::LineClass::Page:
+            y = pageRule(y, ops);
             break;
-        }
         default:
             break;  // sounds, links: later milestones
         }
@@ -181,6 +187,27 @@ QImage renderPane(const QString& data, const std::string& archive, const std::st
     throw pit::FormatError("exercise " + std::to_string(number) + " in " + member + " has no pictures");
 }
 
+// The hints page ("Wskazówki") of the exercise's first question with a help block: the whole
+// block as one page, pictures advancing by the window rule (render.md#the-block).
+QImage renderHint(const QString& data, const std::string& archive, const std::string& member, int number)
+{
+    const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
+    if (number < 1 || static_cast<std::size_t>(number) > f.exercises.size() || !f.exercises[number - 1])
+        throw pit::FormatError("no exercise " + std::to_string(number) + " in " + member);
+    for (const auto& q : f.exercises[number - 1]->questions) {
+        if (!q.help) continue;
+        PageFonts fonts = openFonts(data);
+        std::vector<pit::DrawOp> ops;
+        pit::Rgb color;
+        int y = layoutBlock(*q.help, kTop, fonts, ops, color, pit::PictureAdvance::Window);
+        // The revealed part of the hints ends with the same rule as a [NX] page break
+        // (render.md#text-pages); the whole block is shown here, so it closes the block.
+        if (q.help->empty() || pit::classify(q.help->back()).cls != pit::LineClass::Page) y = pageRule(y, ops);
+        return paintPage(fonts, ops, y);
+    }
+    throw pit::FormatError("exercise " + std::to_string(number) + " in " + member + " has no help");
+}
+
 QImage renderExercise(const QString& data, const std::string& archive, const std::string& member, int number)
 {
     const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
@@ -224,7 +251,9 @@ int main(int argc, char** argv)
                                      QStringLiteral("Show the exercise's picture pane instead of its text."));
     const QCommandLineOption opsOpt(QStringLiteral("ops"),
                                     QStringLiteral("Print the drawing operations (real fonts) to stdout."));
-    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt});
+    const QCommandLineOption hintOpt(QStringLiteral("hint"),
+                                     QStringLiteral("Show the exercise's hints page instead of its text."));
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -246,6 +275,8 @@ int main(int argc, char** argv)
         try {
             if (endsWithDat(member.toStdString()))
                 page = renderTopic(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which);
+            else if (cli.isSet(hintOpt))
+                page = renderHint(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
             else if (cli.isSet(paneOpt))
                 page = renderPane(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
             else

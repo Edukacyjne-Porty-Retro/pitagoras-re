@@ -76,6 +76,12 @@ An exercise's picture pane ("Obrazki"), drawn as its client area:
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-P7.RES/7SYM-01.EXF#4' --pane --png work/pane.png
 ```
 
+The hints page ("Wskazówki") of an exercise, the whole help block at once:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-P7.RES/7SYM-01.EXF#2' --hint --png work/hint.png
+```
+
 ```bash
 build/cli/pit-tool picture --textbook '\window 3,1,63,9' '\scale 0,0,3,1' '\draw 0.2,0.8,0.8,0.8'
 ```
