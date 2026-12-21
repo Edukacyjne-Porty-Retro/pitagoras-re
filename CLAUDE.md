@@ -11,9 +11,10 @@ Read first:
 - [docs/PLAN.md](docs/PLAN.md): decisions, findings, architecture, milestones, open questions.
 - [docs/re-notes.md](docs/re-notes.md): reverse-engineering notes with Ghidra addresses.
 - [docs/formats.md](docs/formats.md): file formats and the canonical dump.
+- [docs/markup.md](docs/markup.md): how the exercises, textbook and glossary are read.
 
-Every reader in `core/` has a Python twin in `tools/pitfmt.py`; change both together and keep
-`tools/check.sh` green (identical dumps, also on damaged input).
+Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
+markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
 
 ## Layout
 
@@ -37,6 +38,16 @@ Canonical dump of the original (`docs/formats.md`); keep dumps in `work/`, never
 
 ```bash
 build/cli/pit-tool dump "Pitagoras 2000" > work/dump-cpp.txt
+```
+
+Parse trees of the markup, and the self-test (unknown commands, unresolved references):
+
+```bash
+build/cli/pit-tool markup "Pitagoras 2000" > work/markup-cpp.txt
+```
+
+```bash
+build/cli/pit-tool selftest "Pitagoras 2000"
 ```
 
 Build and test:

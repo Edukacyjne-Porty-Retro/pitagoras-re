@@ -68,6 +68,31 @@ Program zostanie zakończony."`, so the number is the Turbo Pascal run-time erro
   returns width and height. It places the pixels after a colour table of 0 entries for 24 bpp and
   2^bpp otherwise, ignoring `bfOffBits` and `biClrUsed` (code before `CreateDIBitmap`). **[code]**
 
+## Markup [Ghidra 10b8, 1030, 1068, 1078]
+
+Rules written up in [markup.md](markup.md).
+
+- `ExerciseFile_Load` (10b8:0656): header, then per exercise the line list and the field searches.
+  `ExLines_Find` (10b8:04d9) returns the first line in the window that contains a key (0 if none);
+  `ExLines_FindRequired` (10b8:03fc) shows a message box and calls `TerminateApp` instead. Keywords
+  are Pascal strings in the code segment at 10b8:0565–0646. Consumed lines become `---` (10b8:059e).
+- `HelpPages_Prepare` (1030:2ef6): `\inside`, `\firstfree`, the leading `[NX]`.
+- `TextPage_Paint` (1030:4622): the line classes; the math segments go to 1078:0ab1 (measure) and
+  1078:0617 (draw). Its keywords are at 1030:45ba–461c.
+- `Picture_Draw` (1068:1572): one `RTL_Pos` test per keyword, keywords from 1068:144f; a
+  near-copy at 1068:8224 measures (1068:823c).
+- Math substitution table: 1130:21f4, entries of 23 bytes (`string[10]` name, `string[11]`
+  replacement; `|` switches to the symbol font).
+- RTL string helpers in 1128: `RTL_Pos` 176e, `RTL_Delete` 186b, `RTL_Insert` 180c, `RTL_ValInt` 2052.
+  With the `__stdcall16far` prototype Ghidra shows their arguments in reverse order.
+
+## Settings files
+
+- `PIT.CFG`: read at 1000:30a6, written at 1000:4ac9, eight fields (globals 1130:4142, 4104, 4105,
+  3cdc, 2e66 (2 bytes), 3414, 33fc, 341a).
+- `PIT.WTS`: 10c8:000a opens it with record size 1 and reads one byte; only success matters.
+- `ZK.DAT`: 1008:0048 reads 11 bytes into a dialog object at +0x0e; also used at 1010:00c6, 1010:0dd3.
+
 ## Wine: start-up error 100 is a Wine bug
 
 Under Wine 11.23 (Arch, WoW64 mode: only `i386-windows`, no `i386-unix`) the program stops with error

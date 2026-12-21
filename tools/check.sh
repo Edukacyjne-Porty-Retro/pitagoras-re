@@ -38,9 +38,27 @@ if [[ -f "$PIT_DATA/Pit2000.exe" ]]; then
     errors=$(grep -c '^  error ' work/dump-cpp.txt || true)
     [[ "$errors" == 0 ]] && ok || fail "$errors errors in work/dump-cpp.txt"
 
+    step "markup: C++ = Python reference"
+    python3 -I tools/pitmarkup.py dump "$PIT_DATA" >work/markup-py.txt \
+        && build/cli/pit-tool markup "$PIT_DATA" >work/markup-cpp.txt \
+        && cmp -s work/markup-py.txt work/markup-cpp.txt \
+        && ok "$(grep -c '^  exercise ' work/markup-cpp.txt) exercises" || fail "diff work/markup-py.txt work/markup-cpp.txt"
+
+    step "markup self-test"
+    python3 -I tools/pitmarkup.py selftest "$PIT_DATA" >work/selftest-py.txt
+    py_rc=$?
+    build/cli/pit-tool selftest "$PIT_DATA" >work/selftest-cpp.txt
+    cc_rc=$?
+    if [[ $py_rc == 0 && $cc_rc == 0 ]] && cmp -s work/selftest-py.txt work/selftest-cpp.txt; then
+        ok "0 problems, $(grep -oE 'known_defects +[0-9]+' work/selftest-cpp.txt | grep -oE '[0-9]+$') known defects"
+    else
+        fail "see work/selftest-cpp.txt"
+    fi
+
     step "damaged input: readers agree"
     python3 -I tools/difftest.py "$PIT_DATA" build/cli/pit-tool 1000 >work/check-difftest.log 2>&1 \
-        && ok "$(tail -1 work/check-difftest.log)" || fail "see work/check-difftest.log"
+        && ok "$(grep -E 'damaged' work/check-difftest.log | sed 's/, 0 differences//' | paste -sd'+' | sed 's/+/ + /')" \
+        || fail "see work/check-difftest.log"
 else
     echo "format conformance: skipped (no Pit2000.exe in PIT_DATA=$PIT_DATA)"
 fi

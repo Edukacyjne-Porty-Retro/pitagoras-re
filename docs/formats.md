@@ -57,7 +57,8 @@ Across all 904 non-media members, XOR applies to `.EXF` and only to `.EXF`: no p
 XORed `\begin`, `\end`, `.topic`, `/E/` or `[TL]`, and every `.EXF` contains `\begin exercise` only after
 XOR. **[data]**
 
-What the records mean is decoded in M2. What is visible now **[data]**, meaning **[unconfirmed]**:
+Exercise files, the textbook and the glossary are specified in [markup.md](markup.md). For the other
+records, what is visible **[data]**, meaning **[unconfirmed]** unless marked:
 
 | File | Records |
 |---|---|
@@ -70,7 +71,7 @@ What the records mean is decoded in M2. What is visible now **[data]**, meaning 
 | `LINK.DAT` | `left|right` topic name pairs |
 | `PODRLS.DAT` | `<id>=<Name_with_underscores>` |
 | `PODR.DAT` | textbook in the same markup family (`.topic`, `.textcolor`, `$…$`) |
-| `GPOS.DAT` | numbers (offsets into `PODR.DAT`?) |
+| `GPOS.DAT` | byte offset of each `.topic` record in `PODR.DAT` **[data]** |
 | `TESTS.DAT` | `<number>=<code>` |
 | `START.DAT`, `EXT.DAT` | one value each (`10`; `.DT1`) |
 | `DICT.DAT` | glossary: `/def <term>`, text lines, `/pict <file>.bmp`, `/end` |
@@ -96,8 +97,8 @@ Whether code refers to them is for M2.
 
 ## Exercise markup
 
-Decoded `.EXF` text is a TeX-like markup (`\begin exercise … \end exercise`, `\points`, `/C/`, `[NX]`,
-inline math `$…$`, …). Its grammar is milestone M2; [PLAN.md](PLAN.md) lists the commands seen so far.
+Decoded `.EXF` text, `PODR.DAT` and `DICT.DAT` use a TeX-like markup with inline math `$…$`. How the
+EXE reads it is in [markup.md](markup.md).
 
 ## BMP
 
@@ -140,9 +141,9 @@ bytes in the others). **[data]**
 |---|---|---|
 | `BANK.CFG` | `pit-p.bnk`, no line end | active exercise bank **[unconfirmed]** |
 | `PIT.NAM` | `Uczeń` + CRLF | default student name: pre-fills "Wybór ucznia" **[obs]** |
-| `PIT.CFG` | 9 bytes `00 01 01 01 00 00 ff 01 01` | settings, fields unknown |
-| `PIT.WTS` | 1 byte `00` | written by the program at start-up **[obs]** |
-| `ZK.DAT` | 11 bytes `01` | unknown |
+| `PIT.CFG` | 9 bytes `00 01 01 01 00 00 ff 01 01` | eight settings read in a row: six bytes, a 2-byte value at offset 4, two more bytes (reader 1000:30a6, writer 1000:4ac9) **[code]**; what each one is set by is for M5 **[unconfirmed]** |
+| `PIT.WTS` | 1 byte `00` | a probe: the EXE opens it and reads one byte to test that the data folder is readable, and ignores the value (10c8:000a) **[code]**; written at start-up **[obs]** |
+| `ZK.DAT` | 11 bytes `01` | eleven flags read into a dialog (1008:0048) **[code]**; which dialog is for M5 **[unconfirmed]** |
 
 ## Not yet parsed
 

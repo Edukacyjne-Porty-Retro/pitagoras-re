@@ -53,6 +53,100 @@ def mutate(rng, d):
     return bytes(d)
 
 
+MARKUP_KEYS = [b"\\begin text", b"\\end text", b"\\begin question", b"\\end question",
+               b"\\begin help", b"\\end help", b"\\begin pictures", b"\\end pictures",
+               b"\\end exercise", b"\\points 3", b"\\length 2", b"/C/ 1", b"/W/ x", b"[TL] T",
+               b"\\globalexit", b"\\evaluate", b"\\scale 0,0,1,1", b"\\window 1,1,2,2", b":E", b"/E/",
+               b".topic X", b"/def D", b"/pict p.bmp", b"/end", b".play a.wav", b".ex tas", b"$\\circ$ $",
+               b"\\ex", b"[TP] c", b"\\half", b"\\8"]
+
+
+def markup_samples(root):
+    """(name, records, xor key) of markup members: exercises, textbooks, glossaries."""
+    out = []
+    import pitmarkup
+    for arc, name, data in pitmarkup.members(root):
+        up = name.upper()
+        if up.endswith(b".EXF"):
+            out.append((name, pitfmt.parse_strings(data, 4), 4))
+        elif up in (b"PODR.DAT", b"DICT.DAT", b"GPOS.DAT", b"LIST.DAT"):
+            out.append((name, pitfmt.parse_strings(data, 0), 0))
+    return out
+
+
+def mutate_lines(rng, recs):
+    recs = list(recs)
+    for _ in range(rng.randrange(1, 6)):
+        op = rng.randrange(6)
+        i = rng.randrange(len(recs)) if recs else 0
+        if op == 0 and recs:
+            del recs[i]
+        elif op == 1 and recs:
+            recs.insert(i, recs[rng.randrange(len(recs))])
+        elif op == 2:
+            recs.insert(i, rng.choice(MARKUP_KEYS))
+        elif op == 3 and recs:
+            recs[i] = rng.choice(MARKUP_KEYS)
+        elif op == 4 and recs:
+            del recs[rng.randrange(len(recs)):]
+        elif recs:
+            j = rng.randrange(len(recs))
+            recs[i], recs[j] = recs[j], recs[i]
+    return recs
+
+
+def brf_archive(members):
+    """A BRF archive holding (name, bytes) members."""
+    head = bytearray(b"\x01BRF\x01") + len(members).to_bytes(2, "little")
+    dir_size = sum(1 + len(n) + 8 for n, _ in members)
+    pos = len(head) + dir_size
+    body = bytearray()
+    for n, d in members:
+        head += bytes([len(n)]) + n + (pos - 5).to_bytes(4, "little") + len(d).to_bytes(4, "little")
+        pos += len(d)
+        body += d
+    return bytes(head + body)
+
+
+def encode_strings(recs, key):
+    out = bytearray()
+    for r in recs:
+        r = r[:255]
+        out += bytes([len(r)]) + bytes(b ^ key for b in r)
+    return bytes(out)
+
+
+def markup_difftest(root, tool, count, work):
+    rng = random.Random(2000)
+    base = markup_samples(root)
+    failures = 0
+    for i in range(count):
+        folder = os.path.join(work, f"m{i:04d}")
+        os.makedirs(folder)
+        picks = [base[rng.randrange(len(base))] for _ in range(rng.randrange(1, 4))]
+        members = [(n, encode_strings(mutate_lines(rng, recs), key)) for n, recs, key in picks]
+        with open(os.path.join(folder, "T.RES"), "wb") as f:
+            f.write(brf_archive(members))
+        for cmd in (["dump"], ["selftest"]):
+            py = subprocess.run([sys.executable, "-I", os.path.join(HERE, "pitmarkup.py")] + cmd + [folder],
+                                capture_output=True, timeout=60)
+            cc = subprocess.run([tool, "markup" if cmd == ["dump"] else "selftest", folder],
+                                capture_output=True, timeout=60)
+            if py.returncode != cc.returncode or py.stdout != cc.stdout or py.stderr:
+                failures += 1
+                if failures <= 5:
+                    print(f"DIFF markup {cmd[0]} {folder}: python rc={py.returncode} c++ rc={cc.returncode}")
+                    pl, cl = py.stdout.decode(errors="replace").splitlines(), cc.stdout.decode(errors="replace").splitlines()
+                    for a, b in zip(pl + [""] * len(cl), cl + [""] * len(pl)):
+                        if a != b:
+                            print(f"  py : {a}\n  c++: {b}")
+                            break
+                    if py.stderr:
+                        print("  py stderr:", py.stderr.decode(errors="replace").strip().splitlines()[-1])
+    print(f"{count} damaged markup folders, {failures} differences")
+    return failures
+
+
 def main():
     root, tool = sys.argv[1], sys.argv[2]
     count = int(sys.argv[3]) if len(sys.argv) > 3 else 400
@@ -85,6 +179,7 @@ def main():
                 if cc.stderr:
                     print("  c++ stderr:", cc.stderr.decode(errors="replace").strip())
     print(f"{count} damaged files, {failures} differences")
+    failures += markup_difftest(root, tool, max(count // 4, 1), work)
     return 1 if failures else 0
 
 

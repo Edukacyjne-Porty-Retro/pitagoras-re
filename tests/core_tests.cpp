@@ -5,6 +5,7 @@
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
 #include "pit/dump.hpp"
+#include "pit/markup.hpp"
 #include "pit/riff.hpp"
 #include "pit/strings.hpp"
 #include "pit/version.hpp"
@@ -182,6 +183,48 @@ void test_riff()
     check(!t.trailing.empty(), "RIFF trailing bytes");
 }
 
+void test_markup()
+{
+    using pit::Lines;
+    // One exercise with the loader's quirks: fields found anywhere in the question, \points outside
+    // \begin answer, a duplicate header line, blank lines, a help block with a \scale and no \window.
+    const Lines exf = {
+        "[TP] 5abc", "[TP] 5abc", "", "\\begin exercise", "\\globalexit", "[TL] Title of it",
+        "\\begin text", "Ex text, $x=1$", "\\end text", "\\begin question", "[TL] Q title",
+        "\\points 4", "\\begin answer", "\\length 5", "/W/ 3", "/C/ 1 2", "/C/ 7", "\\end answer",
+        "\\begin help", "[NX]", "\\lose 2", "\\scale 0,0,1,1", "\\draw 0,0,1,1", "Help $\\circ$", "\\end help",
+        "\\end question", "\\end exercise", "", ":E"};
+    const pit::ExerciseFile f = pit::parse_exf(exf);
+    check(f.code == "5abc" && !f.ex && f.errors.empty() && f.exercises.size() == 1, "EXF header and exercise");
+    const pit::Exercise& ex = *f.exercises[0];
+    check(ex.globalexit && !ex.disabled && ex.title == "tle of it", "EXF title drops 7 characters like the EXE");
+    check(ex.text && ex.text->size() == 1 && ex.questions.size() == 1, "EXF exercise text");
+    const pit::Question& q = ex.questions[0];
+    check(q.points == "4" && q.length == "5" && q.weight == "3" && !q.evaluate, "EXF question numbers");
+    check(q.answers == Lines{"12", "7"}, "EXF answers lose their spaces");
+    check(q.help && q.help->size() == 7 && (*q.help)[2] == "\\window 0,0,35,7" && q.help->back() == " ",
+          "EXF help gets a default window and a padding line");
+    check(pit::classify("[NX]").cls == pit::LineClass::Page && pit::classify("\\lose 2").detail == "2",
+          "line classes");
+    check(pit::classify(".play a b.wav").detail == "ab.wav" && pit::classify("\\half").cls == pit::LineClass::Picture,
+          "sound and inert lines");
+    check(pit::picture_matches("\\textcolor 0,0,255") == std::vector<std::string>{"\\TEXTCOLOR", "\\text"},
+          "picture keywords match as substrings");
+    check(pit::math_commands("a \\pi $\\frac{1}{2}\\,x$") == Lines{"\\frac", "\\,"}, "math commands only inside $");
+    check(pit::math_known("\\frac") && !pit::math_known("\\circ"), "math command table");
+    check(pit::pascal_val("-12") == -12 && pit::pascal_val("$1F") == 31 && !pit::pascal_val("1x"), "Pascal Val");
+
+    const Lines broken = {"[TP] x", "\\begin exercise", "\\end exercise", ":E"};
+    const pit::ExerciseFile g = pit::parse_exf(broken);
+    check(g.errors.size() == 1 && !g.exercises[0], "EXF exercise without \\points fails alone");
+    check(throws([] { pit::parse_exf(Lines{}); }), "empty EXF throws");
+
+    const auto topics = pit::parse_textbook(Lines{".topic A_b", ".ex tas", "x", ".topic C", "/E/", "ignored"});
+    check(topics.size() == 2 && topics[0].first == "A_b" && topics[0].second.size() == 2, "textbook topics");
+    const auto defs = pit::parse_dict(Lines{"/def T", "line", "/pict a .bmp", "/end", "/E/"});
+    check(defs.size() == 1 && defs[0].pict == "a.bmp" && defs[0].lines.size() == 1, "glossary entries");
+}
+
 } // namespace
 
 int main()
@@ -192,6 +235,7 @@ int main()
     test_strings();
     test_bmp();
     test_riff();
+    test_markup();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

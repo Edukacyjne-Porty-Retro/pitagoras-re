@@ -6,6 +6,7 @@
 #include "pit/bytes.hpp"
 
 #include <string>
+#include <vector>
 
 namespace pit {
 
@@ -16,6 +17,10 @@ void dump_file(const std::string& path, ByteView data, bool in_archive, std::str
 
 // Dump a folder (recursively, sorted case-insensitively) or a single file, with the header line.
 std::string dump_path(const std::string& path);
+
+// Regular files under a folder, as '/'-separated relative paths in dump order: case-insensitive,
+// then by exact bytes.
+std::vector<std::string> list_folder(const std::string& folder);
 
 // The quoting used in dumps: CP1250 text as UTF-8, '\\' and '"' escaped, control and undefined
 // bytes as \xHH.

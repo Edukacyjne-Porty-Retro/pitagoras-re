@@ -273,8 +273,12 @@ void dump_riff(ByteView d, std::string& out)
     }
 }
 
-std::vector<std::string> list_folder(const fs::path& root)
+
+} // namespace
+
+std::vector<std::string> list_folder(const std::string& folder)
 {
+    const fs::path root(folder);
     std::vector<std::string> names;
     for (const auto& e : fs::recursive_directory_iterator(root))
         if (e.is_regular_file())
@@ -285,8 +289,6 @@ std::vector<std::string> list_folder(const fs::path& root)
     });
     return names;
 }
-
-} // namespace
 
 std::string dump_quote(ByteView text)
 {
@@ -344,7 +346,7 @@ std::string dump_path(const std::string& path)
     std::string out = "pitagoras-dump " + num(dump_version) + "\n";
     const fs::path p(path);
     if (fs::is_directory(p)) {
-        for (const auto& rel : list_folder(p)) {
+        for (const auto& rel : list_folder(path)) {
             const Bytes data = read_file((p / rel).string());
             dump_file(rel, ByteView(data.data(), data.size()), false, out);
         }

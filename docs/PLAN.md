@@ -1,6 +1,6 @@
 # Pitagoras 2000 port: plan
 
-Status: M1 done, M2 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+Status: M2 done, M3 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
 records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
 files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
 **[unconfirmed]** everything else.
@@ -46,7 +46,7 @@ shortcuts (Komputer Świat, Nahlik Soft) suggest a 2005 magazine cover-disc edit
 | `tlopit*.btm`, `GPH.RES` bitmaps | 24-bit BMP (backgrounds are 722×481) | No palette handling needed |
 | `Z-*.DAT` | Uncompressed AVI (raw BGR24, 115×160, 5 fps, 2–6 frames) | Decode by hand as a frame list; no codec needed |
 | `PIT-SMB.TTF` | "PitagorasSymbol" font for the math, plus Courier New | Loaded from the user's folder |
-| `BANK.CFG`, `PIT.CFG`, `PIT.LST`, `PIT.NAM`, `PIT.WTS`, `ZK.DAT` | Small config and state files | Decode in M2 |
+| `BANK.CFG`, `PIT.CFG`, `PIT.LST`, `PIT.NAM`, `PIT.WTS`, `ZK.DAT` | Small config and state files | Layout known (formats.md); the meaning of each `PIT.CFG`/`ZK.DAT` field by toggling options in the original (M5) |
 
 ### Content structure **[data]**
 
@@ -125,7 +125,7 @@ Each one ends with a comparison against the original, not just a build.
 |---|---|---|
 | M0 ✔ | **Ground work.** Repo skeleton (CMake, Qt 6, CI for the three platforms), `.gitignore` for data, Ghidra project and Wine prefix outside git, `tools/manifest.py`. Fix the start-up error 100 under Wine (file trace + Ghidra). `CLAUDE.md` pointing to the guidelines, this plan and the commands. | The original runs headless under Wine and a script takes a screenshot of its main window. |
 | M1 ✔ | **Formats.** Python reference readers and C++ readers for archives, XOR text, CP1250, BMP, AVI, all small `.DAT`/`.CFG` files; canonical dumps; `pit-tool dump`. Spec in `docs/formats.md`. | Python and C++ dumps are byte-identical over the whole folder; every file and every byte is explained. |
-| M2 | **Markup.** Full grammar of `.EXF` and `PODR.DAT` from all content plus the parser in the EXE (Ghidra); document tree; self-test that parses every exercise and resolves every picture and sound reference. | Zero unknown commands across all banks; parse tree dumps reviewed. |
+| M2 ✔ | **Markup.** Full grammar of `.EXF` and `PODR.DAT` from all content plus the parser in the EXE (Ghidra); document tree; self-test that parses every exercise and resolves every picture and sound reference. | Zero unknown commands across all banks; parse tree dumps reviewed. |
 | M3 | **Math layout and rendering.** Layout rules from the EXE's renderer (spacing, fraction bars, root signs, sizes, colours, line breaks, `\window`); Qt painter; viewer mode `pit-app --show <bank>/<exercise>`. | Selected exercises match the original's screenshots in layout (positions within a small tolerance; same line breaks). |
 | M4 | **Answer checking and scoring.** Evaluator and comparison rules traced to code; points, hint penalties, grades ("Ocena … niedostateczny" etc.), session timing. Table-driven tests from the original's behaviour. | Every answer rule has a test; a scripted run in the original and in the port scores the same answers identically. |
 | M5 | **Main UI.** Main window, menus, toolbar bitmaps (loaded from the user's EXE), scope and topic selection, exercise windows, answer window, helper, examples, BWCC style. | The main screens look and behave like the original side by side (§7 checklist). |
