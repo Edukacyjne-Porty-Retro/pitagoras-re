@@ -3,11 +3,13 @@ configure_file(src/version.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/version.cpp @ONLY)
 
 add_library(pit_core STATIC
     ${CMAKE_CURRENT_BINARY_DIR}/version.cpp
+    src/answer.cpp
     src/archive.cpp
     src/bmp.cpp
     src/bytes.cpp
     src/cp1250.cpp
     src/dump.cpp
+    src/evaluate.cpp
     src/markup.cpp
     src/mathlayout.cpp
     src/picture.cpp

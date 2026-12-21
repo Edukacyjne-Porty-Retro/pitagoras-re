@@ -1,0 +1,164 @@
+# Answers
+
+How Pitagoras 2000 reads numbers and expressions and decides whether a typed answer is right,
+written down as rules for `core/src/evaluate.cpp` and `core/src/answer.cpp`. Evidence labels as in
+[PLAN.md](PLAN.md); Ghidra names in [re-notes.md](re-notes.md). Where the fields come from
+(`/C/`, `\evaluate`, `\points`, `/W/`, `\length`) is in [markup.md](markup.md).
+
+Strings are Turbo Pascal strings: at most 255 bytes, positions count from 1. "Insert at *i*" puts
+the text before the byte at *i*; "delete at *i*" removes bytes starting there. The original reads
+some bytes outside a string (the byte before it, the length byte, bytes past its end left over from
+earlier contents); the port reads those as 0, which differs only for answers of 65 or more bytes or
+for answers of one or two bytes in a few rules below **[code; the stale bytes are unknowable]**.
+
+*Alnum* means `0`–`9`, `A`–`Z`, `a`–`z`; *letter* means `A`–`Z`, `a`–`z`. Upper-casing touches
+`a`–`z` only (Pascal `UpCase`).
+
+## Numbers: the Real type
+
+Every value the evaluator stores is a Turbo Pascal 6-byte `Real`: the result of each operation is
+computed in the 8087's extended precision and then cut to a 40-bit mantissa, rounded half up by the
+41st bit; values below 2⁻¹²⁹ become 0 **[code 1128:1172–11a7]**. The port computes in `double` and
+rounds the same way, which can differ in the last bit when the double rounding meets a tie
+**[unconfirmed: no case seen]**. Errors that stop the original with a runtime error (division by
+zero, overflow, the square root or logarithm of a negative number) are reported by the port as a
+bad expression instead **[code: the operations are unguarded]**.
+
+## The evaluator
+
+One evaluator (1080:0904) reads picture coordinates (`PicArg_Real` 1068:00a2) and answers. It takes
+a string and returns a value and an error position (0 for none) **[code]**.
+
+Before reading, it rewrites the string **[code 1080:0904]**:
+
+1. Every `pi` (lower case only) becomes `3.14`.
+2. If the string starts with `.`, a `0` is put in front; then if it starts with `+`, that is deleted.
+3. The string is upper-cased.
+
+Reading goes character by character. Spaces are skipped, and past the end the current character is
+a carriage return (CR) **[code 1080:0002]**. The grammar, with each level a loop:
+
+| Level | Rule |
+|---|---|
+| sum | product, then while `+` or `-`: that operator and another product, applied left to right **[code 1080:0834]** |
+| product | power, then while `*` or `/`: that operator and another power **[code 1080:0766]** |
+| power | signed, then while `^`: if the value so far is 0, the result is 0 and the exponent is **not read** (so `0^2` leaves `2` unread, an error); else the result is exp(*y* · ln \|*x*\|) with *y* the next signed, so the sign of the base is lost (`(-2)^3` = 8) and `^` groups to the left **[code 1080:06a1]** |
+| signed | `-` and a primary (negated), or a primary; only one minus, and it binds tighter than `^` **[code 1080:0633]** |
+| primary | see below **[code 1080:00d3]** |
+
+A primary is one of:
+
+- **A number:** a digit, then digits; if then `.`, digits; if then `E`, the character after it
+  whatever it is (a sign), then digits. The text from the first digit to there is read by Pascal
+  `Val` **[code]**. Spaces are skipped while scanning but stay in that text, so a number followed by
+  a space (`2 +3`) is not a number to `Val`; the port reads it as 0 **[code; the value Val leaves
+  is unconfirmed]**. That `Val` accepts what the scan accepts (`2.`) is **[unconfirmed]**. The
+  answer check deletes spaces first; picture fields have none.
+- **A bracket:** `(`, a sum, `)`. A missing `)` sets the error position, but the end check below
+  overwrites it, so `(2+3` is 5 without error **[code]**.
+- **A function:** the first of `ABS`, `SQRT`, `K`, `SIN`, `COS`, `ARCTAN`, `LN`, `LOG`, `EXP`,
+  `FACT` that the text at the current position starts with, then a primary as its argument (so
+  `SQRT2` and `SQRT(2)` both work, `SQRT-4` does not) **[code, table DS:25ca]**. `K` is the square,
+  `LOG` is ln *x* / ln 10, `FACT` truncates its argument to an integer *n* and gives 1 for *n* < 1,
+  else *n* · FACT(*n* − 1), each product rounded to `Real` **[code 1080:0067]**. Sines and cosines
+  take radians.
+- Anything else: value 0, error position set, nothing read **[code]**.
+
+After the sum, the error position is 0 if the current character is the end (CR), else the position
+of that character; earlier errors are overwritten **[code]**. So `2+` reads as 2 with no error, and
+`2x` as 2 with an error at the `x`.
+
+Consequence for pictures: a coordinate `s(3)` is not a square root but an error, value 0; the
+original draws `\draw -8,s(3),8,s(3)` (exercise pictures, three lines in the content) along y = 0
+**[code; obs pending]**.
+
+## Checking an answer
+
+The answer check (1070:0bc9) takes the typed answer *T*, the question's correct answers *C*₁ … *C*ₙ
+(the `/C/` lines) and its `\evaluate` flag. It ends by telling the exercise window "correct"
+(message 0x6c6) or "wrong" (0x6c7), or with a message box "Błąd w wyrażeniu!" ("error in the
+expression") and no verdict **[code]**.
+
+### Preparing the typed answer
+
+In this order **[code 1070:0bc9–0f80]**:
+
+1. At each position *i* from 1 to length − 1: if *T*[*i*] is `\`, *T*[*i*+1] is `S` or `s`,
+   *T*[*i*−1] is alnum or `|` and *T*[*i*−2] is alnum, insert `*` at *i* (`12\sqrt` → `12*\sqrt`).
+   With one character before the `\`, *T*[*i*−2] is the length byte, so `2\sqrt` stays (a later
+   step adds the `*`). For a one-byte answer the original's loop runs on through 64 KB of memory
+   until its counter wraps **[code: `repeat … until i = length`]**; the port stops at the end.
+2. The same with `F` or `f`, inserting `+` (`12\frac` → `12+\frac`, a mixed number). So
+   `2\frac{1}{3}` gets no `+` and, with `\evaluate`, reads as 2 · 1/3 **[code]**.
+3. While *T* contains `\frac`: delete those 5 characters; from the character after the next one,
+   find the first `}` not inside a further `{…}`, and insert `/` after it (`\frac{1}{3}` →
+   `{1}/{3}`).
+4. `{` becomes `(`, `}` becomes `)`; every `|`, `\` and space is deleted.
+
+Then a copy *U* of *T* is rewritten for the `\evaluate` case:
+
+5. Symbols: for each pair below in order, while upper-cased *U* contains the upper-cased first
+   string, the first occurrence is replaced by the second **[table DS:201c]**: byte B5 → `\geq`,
+   A4 → `\leq`, EB → `pi`, C8 → `U`, A5 → `I`, C6 → `O`, `\Alpha` → DD, `\Delta` → D2, `\delta` → D2,
+   `\alpha` → DD. (The last four cannot match, since step 4 removed every `\`.)
+6. At each *i* from 2: if *U*[*i*] is `p` or `s` and *U*[*i*−1] is alnum, insert `*` at *i*.
+7. If *U* starts with `p` or `s` followed by an alnum other than `i` and `q`, insert `i*` at 2.
+8. If *U* starts with `pi` followed by an alnum, insert `*` at 3. If it starts with `p*`, insert
+   `i` at 2.
+9. While *U* contains `p/`, `p)`, `p(`: insert `i` after the `p`. While it contains `)S` or `)s`:
+   insert `*` after the `)`.
+10. If *U* ends in `p` after one of `* + - /`, append `i`.
+11. At each *i* below the length: a digit followed by `(` gets `*` inserted between.
+12. If *U* ends in `P` or `p` after `*`, append `i`.
+
+### Without `\evaluate`: comparing text
+
+**[code 1070:0f80–1700]** *U* starts again from *T* (steps 5–12 are dropped). If *U* contains `/`
+and *C*₁ contains no `(`, every `(` and `)` is deleted from *U*. Then for each *C*ₖ in order:
+
+1. *U* and *C*ₖ are upper-cased, and the symbol pairs of step 5 are applied to *U*.
+2. Brackets around a plain term are dropped from *U*: at each `(`, find its `)`; if every character
+   from the second one inside up to the last one inside is alnum, and the character before the `(`
+   is not a letter, delete both brackets (`(5)` → `5`, `(-5)` → `-5`, but `x(2)` and `(2+3)` stay).
+3. In *C*ₖ, each `S(` becomes `SQRT(`.
+4. In *U*, up to six times: at the first `((`, if its inner bracket is followed by `^`, one
+   character, then `)`, delete the outer brackets (`((x)^2)` → `(x)^2`).
+5. In *C*ₖ, a `P` not followed by `I` gets `I` appended after it; an `S` after a digit gets `*`
+   before it. In *U*, each `S(` becomes `SQRT(`. In both, a digit followed by a letter gets `*`
+   between them.
+6. In *C*ₖ, `{` becomes `(` and `}` becomes `)` (over the first characters only, as many as *U*
+   has), and every `\` is deleted. In both, each `PI` becomes `P`. A trailing `*` is deleted from
+   both.
+7. The answer is right if *U* equals *C*ₖ, or if the two are equal as functions (below).
+
+If no *C*ₖ matches, the answer is wrong.
+
+**Equal as functions** **[code 1070:04f1]**: only if *C*ₖ contains a variable letter (`A B C M X Y Z`,
+either case; which of the two strings is tested is inferred from the call **[unconfirmed]**). For
+*v* = 0.1, then *v* + 0.09221 (rounded to `Real` each time) while *v* ≤ 1.3 (14 values):
+
+1. *v* is written with two decimals (`0.10`, `0.19`, …).
+2. If both strings start with the same variable letter and both contain `=`, everything up to and
+   including the first `=` is deleted from both (`Y=2X+1` → `2X+1`).
+3. In each string: a `)` followed by a digit or variable letter gets `*` between; a digit or
+   variable letter followed by `(` gets `*` between; `)(` gets `*` between.
+4. Every variable letter is replaced by the text of *v* (all variables get the same value).
+5. Both strings are evaluated (errors ignored, an unreadable value is 0), each value is written with
+   four decimals and read back, and the two must be equal.
+
+The strings must agree at all 14 values.
+
+### With `\evaluate`: comparing values
+
+**[code 1070:1700–2950]** *U* (after steps 5–12) is rewritten further: `,` becomes `.`; `*p*` becomes
+`*pi*`; `s(` becomes `sqrt(`; `**` becomes `*`; `pi` becomes `3.1415926`; a digit followed by `(`
+and a `)` followed by a digit get `*` between, and `)(` becomes `)*(`. It is evaluated; an error
+shows the message box and ends the check.
+
+Each *C*ₖ in order is rewritten the same way (first `s(` → `SQRT(`, `,` → `.`, and `*` before a
+`P`, `S`, `p` or `s` that follows an alnum or `|`; then steps 7–11 above, without the `q` exception
+in step 7; then the further rewrites), evaluated, and compared with the typed value: the answer is
+right if the two `Real`s are equal, bit for bit. So `2/4` matches `1/2`, but `0.333` does not match
+`1/3`, and `s(2)/2` against a typed `1/s(2)` depends on the last bit of each.
+
+If no *C*ₖ matches, the answer is wrong.

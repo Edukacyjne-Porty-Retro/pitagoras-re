@@ -3,6 +3,8 @@
 
 #include "pit/picture.hpp"
 
+#include "pit/evaluate.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -26,18 +28,6 @@ std::string upper(std::string s)
 
 // Rounding of the original's FISTP in the default mode: half to even, into 32 bits (out of range
 // or NaN: 0x80000000), of which the callers keep the low 16 bits.
-// The value as Turbo Pascal's 6-byte Real holds it: the mantissa cut to 40 bits, rounded half up
-// by the 41st bit; tiny values become 0 (render.md, "Numbers") [code 1128:1172-11a7].
-double r48(double v)
-{
-    if (v == 0 || !std::isfinite(v)) return v;
-    int e = 0;
-    const double m = std::frexp(std::abs(v), &e);  // m in [0.5, 1)
-    if (e < -128) return 0;
-    const double q = std::floor(std::ldexp(m, 40) + 0.5);
-    return std::copysign(std::ldexp(q, e - 40), v);
-}
-
 int rnd(double v)
 {
     if (!(std::abs(v) < 2147483647.0)) return 0;
@@ -528,84 +518,12 @@ std::string picture_field(const std::string& line, int n)
     return f;
 }
 
-namespace {
-
-// Port reading of the shared number parser (1080:0904), until it is traced in M4: sums of
-// products of factors; a factor is an optional sign, then a decimal, [factor]s(x) for
-// factor * sqrt(x), or a parenthesised expression.
-class NumberReader {
-public:
-    explicit NumberReader(std::string s) : s_(std::move(s)) {}
-    double read() { return sum(); }
-
-private:
-    char peek() const { return i_ < s_.size() ? s_[i_] : '\0'; }
-    double sum()
-    {
-        double v = product();
-        while (peek() == '+' || peek() == '-') {
-            const char op = s_[i_++];
-            const double r = product();
-            v = op == '+' ? v + r : v - r;
-        }
-        return v;
-    }
-    double product()
-    {
-        double v = factor();
-        while (peek() == '*' || peek() == '/') {
-            const char op = s_[i_++];
-            const double r = factor();
-            v = op == '*' ? v * r : v / r;
-        }
-        return v;
-    }
-    double factor()
-    {
-        if (++depth_ > 64) return 0;
-        double v = 0;
-        if (peek() == '-') {
-            ++i_;
-            v = -factor();
-        } else if (peek() == '+') {
-            ++i_;
-            v = factor();
-        } else if (peek() == '(') {
-            ++i_;
-            v = sum();
-            if (peek() == ')') ++i_;
-        } else if (peek() == 's' && i_ + 1 < s_.size() && s_[i_ + 1] == '(') {
-            i_ += 2;
-            v = std::sqrt(sum());
-            if (peek() == ')') ++i_;
-        } else {
-            const char* begin = s_.c_str() + i_;
-            char* end = nullptr;
-            v = std::strtod(begin, &end);
-            if (end == begin) {
-                if (i_ < s_.size()) ++i_;  // skip what is not understood
-            } else {
-                i_ += static_cast<std::size_t>(end - begin);
-            }
-            if (peek() == 's' || peek() == '(') v *= factor();  // 2s(3), 2(3)
-        }
-        --depth_;
-        return v;
-    }
-
-    std::string s_;
-    std::size_t i_ = 0;
-    int depth_ = 0;
-};
-
-}  // namespace
-
 double picture_number(const std::string& field)
 {
     std::string f;
     for (const char c : field)
         if (c != ' ') f += c;
-    return r48(NumberReader(f).read());
+    return evaluate(f).value;  // errors ignored, as PicArg_Real does (docs/answers.md#the-evaluator)
 }
 
 int layout_picture(const std::vector<std::string>& lines, int y, const FontMetrics& m,

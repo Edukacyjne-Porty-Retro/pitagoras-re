@@ -237,10 +237,10 @@ substring (`\COLOR` and `\TEXTCOLOR` after upper-casing the line); the first tha
 **Arguments [code 1068:00a2, 1068:02d5].** Argument *n* is the *n*-th comma-separated field of the
 text after the line's first space. When the line has a `$`, the text is first cut at the `$`, its
 spaces are removed and an `a` is appended. Fields are read as numbers by a parser shared with the
-answer checker (1080:0904). It is an expression evaluator: its term level combines factors with
-`*` and `/` **[code 1080:0766]**, and the plots use fractions such as `1/6` **[data]**. It is traced
-in full in M4. Until then the port reads `+ - * /`, parentheses, decimals and `s(x)` as √x, with
-an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer arguments
+answer checker (1080:0904), whose rules are in [answers.md](answers.md#the-evaluator); errors are
+ignored, so a field it cannot read is 0 up to where it stopped. The plots use fractions such as
+`1/6` **[data]**. `s(3)` is not a square root to it (the answer checker rewrites `s(` before
+evaluating, the picture code does not), so `\draw -8,s(3),8,s(3)` lies on y = 0 **[code]**. Integer arguments
 (`\window`, colours) are the same fields as integers. Every pixel coordinate is rounded half to
 even (`FISTP` in the default mode) **[code 1128:11d8]**.
 

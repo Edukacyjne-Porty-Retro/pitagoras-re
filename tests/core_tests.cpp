@@ -1,7 +1,9 @@
 // Core unit tests on synthetic data only (the original's files are never needed in CI).
 // The whole-folder check against the Python reference reader is tools/check.sh.
 
+#include "pit/answer.hpp"
 #include "pit/archive.hpp"
+#include "pit/evaluate.hpp"
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
 #include "pit/dump.hpp"
@@ -297,8 +299,8 @@ void test_picture()
     check(pit::picture_field("\\draw 0.2,0.8,0.7,0.6", 3) == "0.7", "picture: third field");
     check(pit::picture_field("\\draw 1,,3", 2) == "3", "picture: empty field reads the next");
     check(pit::picture_field("\\text 1 ,2,$x$", 3) == "a", "picture: '$' cuts, 'a' appended");
-    check(std::abs(pit::picture_number("-s(3)") + std::sqrt(3.0)) < 1e-12, "picture: -s(3)");
-    check(pit::picture_number("2s(4)") == 4, "picture: 2s(4)");
+    check(pit::picture_number("-s(3)") == 0 && pit::picture_number("2s(4)") == 2 && pit::picture_number("1/6") == pit::r48(1.0 / 6),
+          "picture: fields through the evaluator, s( unread");
 
     const pit::FixedMetrics m;
     std::vector<pit::DrawOp> ops;
@@ -367,6 +369,54 @@ void test_picture()
           "picture: \\ftrln straight line");
 }
 
+// One test per rule of docs/answers.md.
+void test_answers()
+{
+    auto ev = [](const char* t) { return pit::evaluate(t); };
+    check(ev("2+3*4").value == 14 && ev("2-3-4").value == -5 && ev("12/3/2").value == 2, "eval: precedence, left to right");
+    check(ev("(2+3").value == 5 && ev("(2+3").error == 0, "eval: missing ) is not an error");
+    check(ev("2^3^2").value == 64 && ev("(-2)^3").value == 8 && ev("-2^2").value == 4, "eval: ^ by exp(y ln|x|)");
+    check(ev("0^2").error == 3, "eval: 0^ leaves the exponent unread");
+    check(ev("SQRT4").value == 2 && ev("sqrt(9)").value == 3 && ev("k3").value == 9 && ev("abs-2").value == -2,
+          "eval: functions take a primary");
+    check(ev("fact5").value == 120 && ev("fact0").value == 1 && ev("fact3.9").value == 6, "eval: FACT truncates");
+    check(ev("log100").value == 2 && ev("ln1").value == 0 && ev("exp0").value == 1, "eval: LOG, LN, EXP");
+    check(ev("2x").value == 2 && ev("2x").error == 2 && ev("s(3)").value == 0 && ev("s(3)").error == 1,
+          "eval: unknown text stops reading");
+    check(ev(".5").value == 0.5 && ev("+3").value == 3 && ev("2E3").value == 2000 && ev("2+ 3").value == 5,
+          "eval: leading . and +, exponent, spaces");
+    check(ev("pi").value == pit::r48(3.14) && ev("PI").error != 0, "eval: lower-case pi is 3.14");
+    check(ev("1/0").fault && ev("sqrt(-1)").fault && ev("ln0").fault, "eval: runtime errors are faults");
+    check(pit::r48(410.0 / 3) > 410.0 / 3 && pit::pascal_fixed(0.125, 2) == "0.13" && pit::pascal_fixed(-0.5, 0) == "-1",
+          "Real rounding and Str rounding half up");
+
+    check(pit::prepare_typed("12\\sqrt{3}") == "12*sqrt(3)" && pit::prepare_typed("2\\sqrt{3}") == "2sqrt(3)" &&
+              pit::prepare_typed("12\\frac{1}{3}") == "12+(1)/(3)" &&
+              pit::prepare_typed("| 5 |") == "5",
+          "answer: preparing the typed text");
+    check(pit::prepare_typed_evaluate("2p") == "2*pi" && pit::prepare_typed_evaluate("p2") == "pi*2" &&
+              pit::prepare_typed_evaluate("3(2)") == "3*(2)" && pit::prepare_typed_evaluate("\xeb") == "pi",
+          "answer: \\evaluate rewrites");
+    using V = pit::Verdict;
+    auto ck = [](const char* t, std::vector<std::string> c, bool e) { return pit::check_answer(t, c, e); };
+    check(ck("0.5", {"1/2"}, true) == V::Correct && ck("2/4", {"1/2"}, true) == V::Correct &&
+              ck("0,5", {"1/2"}, true) == V::Correct && ck("0.333", {"1/3"}, true) == V::Wrong,
+          "answer: \\evaluate compares Reals exactly");
+    check(ck("2\\sqrt{3}", {"2s(3)"}, true) == V::Correct && ck("31p/18", {"31p/18"}, true) == V::Correct &&
+              ck("2x", {"2"}, true) == V::BadExpression,
+          "answer: \\evaluate roots, pi and bad expressions");
+    check(ck("1,5", {"1.5"}, false) == V::Wrong && ck("1,5", {"1.5", "1,5"}, false) == V::Correct &&
+              ck("T", {"t"}, false) == V::Correct,
+          "answer: text compare, upper-cased, alternatives in order");
+    check(ck("(-5)", {"-5"}, false) == V::Correct && ck("(2+3)", {"2+3"}, false) == V::Wrong &&
+              ck("(1)/(2)", {"1/2"}, false) == V::Correct,
+          "answer: brackets around plain terms");
+    check(ck("2+x", {"x+2"}, false) == V::Correct && ck("y=1+2x", {"y=2x+1"}, false) == V::Correct &&
+              ck("2x", {"x+y"}, false) == V::Correct && ck("x+3", {"x+2"}, false) == V::Wrong,
+          "answer: equal as functions, all variables alike");
+    check(!pit::equal_as_functions("5", "5"), "answer: no variable, no function test");
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -378,6 +428,7 @@ int main()
     test_markup();
     test_layout();
     test_picture();
+    test_answers();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

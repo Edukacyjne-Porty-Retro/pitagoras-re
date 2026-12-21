@@ -1,6 +1,8 @@
 // pit-tool: command-line access to the core (dumps, checks). Commands are added milestone by milestone.
 
+#include "pit/answer.hpp"
 #include "pit/dump.hpp"
+#include "pit/evaluate.hpp"
 #include "pit/markup.hpp"
 #include "pit/mathlayout.hpp"
 #include "pit/picture.hpp"
@@ -24,6 +26,8 @@ void print_usage()
               "  selftest <folder>    unknown commands and unresolved references in the markup\n"
               "  layout <line>...     drawing operations of text lines with fixed metrics (docs/render.md)\n"
               "  picture [--textbook] <line>...  one picture block at y=2 with fixed metrics\n"
+              "  eval <expr>...       read expressions as the original does (docs/answers.md)\n"
+              "  check [--evaluate] <typed> <correct>...  check an answer (docs/answers.md)\n"
               "  --version            print the port version\n"
               "  --help               show this help");
 }
@@ -78,6 +82,27 @@ int main(int argc, char** argv)
             const int advance = pit::layout_picture(lines, 2, metrics, &ops, mode);
             std::printf("picture y=2 advance=%d\n", advance);
             for (const auto& op : ops) std::printf("  %s\n", pit::describe(op).c_str());
+            return 0;
+        }
+        if (cmd == "eval" && argc >= 3) {
+            for (int a = 2; a < argc; ++a) {
+                const pit::Evaluation e = pit::evaluate(argv[a]);
+                std::printf("%s = %.17g error=%d%s\n", argv[a], e.value, e.error, e.fault ? " fault" : "");
+            }
+            return 0;
+        }
+        if (cmd == "check" && argc >= 4) {
+            int a = 2;
+            const bool evaluate = std::string_view(argv[a]) == "--evaluate";
+            if (evaluate) ++a;
+            if (argc - a < 2) {
+                print_usage();
+                return 2;
+            }
+            const std::string typed = argv[a++];
+            const std::vector<std::string> correct(argv + a, argv + argc);
+            const pit::Verdict v = pit::check_answer(typed, correct, evaluate);
+            std::puts(v == pit::Verdict::Correct ? "correct" : v == pit::Verdict::Wrong ? "wrong" : "bad expression");
             return 0;
         }
         if (cmd == "--version") {

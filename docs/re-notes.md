@@ -139,6 +139,27 @@ Rules in `docs/render.md#pictures`; addresses here.
   heights DS:3a9c), plus 1030:a3ed and 1030:bc8d (not looked at yet).
 - `HelpWindow_Init` 1030:5dc3: the hint / solution / textbook window ("Wskazówki",
   "Rozwiązanie zadania", "Podręcznik"); its flag argument sets the text page's byte +0x8d.
+## Answers [Ghidra 1070, 1080]
+
+Rules in [answers.md](answers.md).
+
+- `Eval_Expression` 1080:0904 (var error, var value, text): nested procedures `Eval_NextChar` 0002,
+  `Eval_Sum` 0834, `Eval_Product` 0766, `Eval_Power` 06a1, `Eval_Signed` 0633, `Eval_Primary` 00d3,
+  `Eval_Fact` 0067. Strings 1080:08fa `pi`, 08fd `3.14`, 0902 `0`. Function names DS:25ca (7-byte
+  `string[6]`, ABS … FACT), digit set DS:25aa, 10.0 at 1080:00cf, 0.0 at 1080:069d.
+- `Answer_Check` 1070:0bc9 (self): typed answer at self+0xab, correct answers a collection at
+  self+0x47 (count +0x4b, `At` 10d8:04a9), `\evaluate` flag at self+0x4d (inferred from the two
+  branches **[unconfirmed]**). Verdict: `SendMessage(GetParent(GetParent(self+4)), 0x6c6 / 0x6c7)`;
+  bad typed expression: `MessageBox` DS:20a2 "Błąd w wyrażeniu!", title DS:20b4 "Komunikat". Its
+  strings are at 1070:0b6a–0bc6 (`*`, `+`, `\frac`, `/`, `|`, `\`, ` `, `i*`, `i`, `p/`, `p)`,
+  `p(`, `)S`, `)s`, `*p*`, `*pi*`, `s(`, `sqrt(`, `**`, `pi`, `3.1415926`, `)(`, `SQRT`, `(`, `)`,
+  `S(`, `((`, `I`, `PI`); symbol pairs DS:201c (12-byte records: `string[6]`, `string[4]`); no
+  caller (a method).
+- `Answer_EqualAsFunctions` 1070:04f1 (correct, typed): variable set 1070:04b8, variables
+  DS:2093 (`AaBbCcXxYyZzMm`), start 0.1 as a Real in its locals, step 0.09221 at 1070:04dd and
+  limit 1.3 at 1070:04e7 (extended), `Str(v:2:2)` and `Str(x:4:4)` + `Val` (1128:2083, 20dd).
+- `RTL_Trunc` 1128:11b9 (FISTP with the chop control word); `RTL_StrPCopy` 1120:009f.
+
 ## Settings files
 
 - `PIT.CFG`: read at 1000:30a6, written at 1000:4ac9, eight fields (globals 1130:4142, 4104, 4105,

@@ -13,6 +13,7 @@ Read first:
 - [docs/formats.md](docs/formats.md): file formats and the canonical dump.
 - [docs/markup.md](docs/markup.md): how the exercises, textbook and glossary are read.
 - [docs/render.md](docs/render.md): text page and maths layout.
+- [docs/answers.md](docs/answers.md): the expression evaluator and answer checking.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -59,6 +60,16 @@ build/cli/pit-tool layout 'Wzór: $\frac{1}{2}$'
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-L3.RES/FU-PO-07.EXF#1' --png work/page.png
+```
+
+Read an expression as the original does, and check a typed answer against correct answers (`/C/` lines):
+
+```bash
+build/cli/pit-tool eval '2s(3)' 'SQRT(2)/2'
+```
+
+```bash
+build/cli/pit-tool check --evaluate '1/2' '0.5'
 ```
 
 A textbook topic (by name or number), and one picture block as drawing operations:
