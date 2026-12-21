@@ -25,13 +25,32 @@ whose glyphs sit at U+F020–F0FF, so the byte *c* is the code point U+F000 + *c
 the user's folder. Arial CE is Arial with the Central European code page; the port asks for Arial
 and falls back to a metric-compatible face (Liberation Sans, Arimo). Text bytes are CP1250.
 
-**Width** **[obs, Wine 10 with the user's Arial]**: the glyphs are scaled horizontally to an em of
-*width* × unitsPerEm / xAvgCharWidth (OS/2 table) pixels, 6 × 2048 / 904 = 13.59 for the text
-font, and each advance is the font's hinted advance at the integer part of that em (13 px), as
-the font's `hdmx` table and FreeType both give it. On the first textbook page every text line then
-matches the original to the pixel, and lines with maths to within 1 px. The port does the same and
-falls back to rounded unhinted advances at that size when a font has no `hdmx`. That Windows does
-the same is **[unconfirmed]**; the small and symbol fonts follow the rule by inference.
+**Size and width** **[obs, Wine 10 with the user's Arial; relay traces of three pages]**. The
+traced advances fit this rule, which is how Wine 10 maps `CreateFont` onto a TrueType font
+(read from Wine's `win32u/freetype.c`, not from the program). The OpenType specification defines
+the tables it uses:
+
+1. **Pixels per em.** If the font has a `VDMX` table: in the group for the 1:1 aspect ratio, the
+   record whose yMax − yMin equals the height, or else the last record below it. Otherwise
+   round(unitsPerEm × height / (winAscent + winDescent)), less one if that overshoots the height.
+   Arial: 16 → 13, 14 → 11 (VDMX); PitagorasSymbol: 19 → 15.
+2. **Ascent** (the baseline below the cell top): that record's yMax, or round(winAscent × ppem /
+   unitsPerEm). Arial 13 and 11, PitagorasSymbol 15.
+3. **Advance** of a glyph: its `hmtx` advance scaled to ppem in 26.6 fixed point and rounded,
+   then rounded to whole pixels (half up). This is FreeType's hinted advance with its v40
+   interpreter, which leaves advances unhinted; it is not the `hdmx` value, which differs for
+   24 Arial characters at 13 px (`Z` is 8, not 7) and for 64 at 11 px.
+4. **Width.** The advances, and the glyphs, are scaled by *width* / tmAveCharWidth, where
+   tmAveCharWidth = round(xAvgCharWidth × ppem / unitsPerEm). For all three fonts that ratio
+   is 1 (6/6, 5/5, 7/7), so the program's widths change nothing.
+
+With this rule every text draw of the textbook pages Trojkat (837) and Nierownosci (842) and of a
+question of 5TAS-01 lands at the traced position, maths included. The glyphs are drawn aliased:
+Arial's `gasp` table asks for no grey levels from 9 to 16 pixels per em, so no smoothing applies
+at these sizes, and the port draws text without anti-aliasing. That Windows 9x gives the same
+ppem and advances is **[unconfirmed]**. An earlier rule (glyphs stretched to an em of
+6 × 2048 / 904 = 13.59 px, advances from `hdmx` at 13 px) matched most rows but missed 24
+characters.
 
 Below, *h(f)* is the height of font *f* (the height `GetTextExtent` reports: 16, 14 and 19), and
 *w(f, c)* the advance width of byte *c* in font *f*.
@@ -220,6 +239,15 @@ an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer argum
 (`\window`, colours) are the same fields as integers. Every pixel coordinate is rounded half to
 even (`FISTP` in the default mode) **[code 1128:11d8]**.
 
+**Numbers.** The interpreter keeps its numbers as Turbo Pascal 6-byte `Real`s: the parsed
+arguments, the scale values a, b, c, d, the ranges rx, ry, the factors sx, sy and the plots'
+variables. Storing an x87 result as a `Real` keeps 40 mantissa bits and adds the 41st bit, so it
+rounds half up in magnitude **[code 1128:1172–11a7]**. Only the products and sums inside one
+expression have the x87's full precision. This decides ties. With the window 3,0,63,9 on a page,
+sx = 410/3 is stored slightly too large, so X(0.75) = 10 + 0.75 × sx lies just above 112.5 and
+rounds to 113. With a double, sx is slightly too small and gives 112. The traced pages confirm
+113 **[obs]**. The port rounds the same values the same way and computes the rest in doubles.
+
 **`\window x1,y1,x2,y2`.** Left = 7·x1, right = 7·x2, top = *y* + round(7·y1·75/30),
 bottom = *y* + round(7·y2·75/30). On a text page (flag DS:3a9e) the window then becomes:
 bottom = *y* + (bottom − top), right = right − left, left = 10, top = *y* + 10, which shrinks it by
@@ -377,7 +405,10 @@ Obliczenia_liczbowe, Trojkat, Funkcja_liniowa and Nierownosci match the port to 
 row, pictures included; a relay trace of Trojkat and Nierownosci gives the same line tops *y*,
 distances *d* and maxY as the port **[obs]**. The question windows of two exercises
 (`PIT-P7.RES/7PAL-01.EXF` exercise 2, `PIT-P5.RES/5TRO-01.EXF` exercise 2, counted from 0) match the
-port's text to within 1 px as well; their window frames are not compared yet **[obs]**.
+port's text to within 1 px as well; their window frames are not compared yet **[obs]**. With the font rule and the `Real` rounding above, the comparison is exact: every `TextOut`
+and line segment of the traced pages (Trojkat, Nierownosci, the question of
+`PIT-P5.RES/5TAS-01.EXF` exercise 3) is at the position the port computes (`--ops` prints them)
+**[obs, relay traces]**.
 
 ### Consequences to check against the original
 

@@ -335,6 +335,13 @@ void test_picture()
           "pane: operations");
     check(pane.width == 133 + 50 && pane.height == 174 + 60, "pane: size from the largest mapped x and y");
 
+    // Reals are stored as Turbo Pascal Reals (render.md, "Numbers"): sx = 410/3 is stored too
+    // large, so X(0.75) = 10 + 0.75 * sx lies above 112.5 and rounds to 113 (a double gives 112).
+    ops.clear();
+    pit::layout_picture({"\\window 3,0,63,9", "\\scale 0,0,3,1", "\\text 0.75,0.5,A"}, 2, m, &ops);
+    check(ops.size() >= 2 && pit::describe(ops[1]).rfind("text base 113,", 0) == 0,
+          "picture: a stored Real decides the tie at 112.5");
+
     // Arguments are expressions (the plots use fractions of pi).
     check(std::abs(pit::picture_number("1/6") - 1.0 / 6) < 1e-12, "picture: 1/6");
     check(std::abs(pit::picture_number("-1/3") + 1.0 / 3) < 1e-12, "picture: -1/3");

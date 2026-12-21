@@ -4,6 +4,7 @@
 //   pitagoras --data <folder> --show <archive>/<member>[#exercise] [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<textbook>.DAT#<topic name or number> [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<member>#<exercise> --pane [--png <file>]
+// --ops prints the page's drawing operations, laid out with the real fonts, to stdout.
 
 #include "pagepainter.hpp"
 
@@ -33,6 +34,14 @@ namespace {
 constexpr int kPageWidth = 640;
 constexpr int kLeft = 10;
 constexpr int kTop = 2;
+
+bool printOps = false;  // --ops
+
+void dumpOps(const std::vector<pit::DrawOp>& ops)
+{
+    if (!printOps) return;
+    for (const auto& op : ops) std::printf("%s\n", pit::describe(op).c_str());
+}
 
 std::optional<pit::Rgb> parseColor(const std::string& line)
 {
@@ -109,6 +118,7 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
 
 QImage paintPage(PageFonts& fonts, const std::vector<pit::DrawOp>& ops, int height)
 {
+    dumpOps(ops);
     QImage img(kPageWidth, std::max(height + kTop, 100), QImage::Format_RGB32);
     img.fill(Qt::white);
     QPainter p(&img);
@@ -161,6 +171,7 @@ QImage renderPane(const QString& data, const std::string& archive, const std::st
         PageFonts fonts = openFonts(data);
         std::vector<pit::DrawOp> ops;
         const pit::PaneSize size = pit::layout_pane(*q.pictures, fonts, &ops);
+        dumpOps(ops);
         QImage img(size.width, size.height, QImage::Format_RGB32);
         img.fill(Qt::white);
         QPainter p(&img);
@@ -211,8 +222,11 @@ int main(int argc, char** argv)
                                     QStringLiteral("file"));
     const QCommandLineOption paneOpt(QStringLiteral("pane"),
                                      QStringLiteral("Show the exercise's picture pane instead of its text."));
-    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt});
+    const QCommandLineOption opsOpt(QStringLiteral("ops"),
+                                    QStringLiteral("Print the drawing operations (real fonts) to stdout."));
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt});
     cli.process(app);
+    printOps = cli.isSet(opsOpt);
 
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("Pitagoras 2000"));

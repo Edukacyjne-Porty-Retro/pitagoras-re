@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 namespace {
 
@@ -24,15 +25,56 @@ unsigned be16(const QByteArray& t, int at)
     return (static_cast<unsigned char>(t[at]) << 8) | static_cast<unsigned char>(t[at + 1]);
 }
 
-// A font as CreateFont(cell, avgWidth) gives it, with the advance width of each byte.
-// Height: ascent + descent is the GDI cell height, as near as whole pixel sizes allow. Width: the
-// glyphs are scaled horizontally to an em of avgWidth * unitsPerEm / xAvgCharWidth (OS/2) pixels,
-// and each advance is the font's hinted advance (hdmx) at the integer part of that em
-// (docs/render.md#fonts).
+// A font as CreateFont(cell, avgWidth) gives it (docs/render.md#fonts): the pixels per em, the
+// ascent (baseline below the cell top) and the advance width of each byte.
+//  - ppem: from the font's VDMX table, the record for the 1:1 aspect ratio whose
+//    yMax - yMin equals the cell, else the last record below it; without one,
+//    round(unitsPerEm * cell / (winAscent + winDescent)), less one if that overshoots the cell.
+//  - ascent: that record's yMax, else round(winAscent * ppem / unitsPerEm).
+//  - advance: the advance width (hmtx) scaled to ppem in 26.6 fixed point, rounded, then rounded
+//    to whole pixels; then scaled by avgWidth / round(xAvgCharWidth * ppem / unitsPerEm)
+//    (1 for the program's three fonts) and truncated.
 struct SizedFont {
     QFont font;
+    int ascent = 0;
     std::array<int, 256> widths{};
 };
+
+int s16(const QByteArray& t, int at) { return static_cast<std::int16_t>(be16(t, at)); }
+
+// Rounded a * b / c for non-negative values, as FreeType's FT_MulDiv / FT_MulFix round.
+long long mulDiv(long long a, long long b, long long c) { return (a * b + c / 2) / c; }
+
+// The VDMX lookup; returns {ppem, yMax} or {0, 0}.
+std::pair<int, int> vdmxPpem(const QByteArray& vdmx, int cell)
+{
+    if (vdmx.size() < 6) return {0, 0};
+    const int ratios = static_cast<int>(be16(vdmx, 4));
+    for (int i = 0; i < ratios; ++i) {
+        const int r = 6 + 4 * i;
+        if (r + 4 > vdmx.size()) return {0, 0};
+        const auto charset = static_cast<unsigned char>(vdmx[r]), x = static_cast<unsigned char>(vdmx[r + 1]),
+                   y0 = static_cast<unsigned char>(vdmx[r + 2]), y1 = static_cast<unsigned char>(vdmx[r + 3]);
+        if (!charset) continue;
+        if (!((x == 0 && y0 == 0 && y1 == 0) || (x == 1 && y0 <= 1 && y1 >= 1))) continue;
+        const int offsetAt = 6 + 4 * ratios + 2 * i;
+        if (offsetAt + 2 > vdmx.size()) return {0, 0};
+        const int g = static_cast<int>(be16(vdmx, offsetAt));
+        if (g + 4 > vdmx.size()) return {0, 0};
+        const int recs = static_cast<int>(be16(vdmx, g));
+        int prevPpem = 0, prevMax = 0;
+        for (int k = 0; k < recs && g + 4 + 6 * (k + 1) <= vdmx.size(); ++k) {
+            const int at = g + 4 + 6 * k;
+            const int ppem = static_cast<int>(be16(vdmx, at)), yMax = s16(vdmx, at + 2), yMin = s16(vdmx, at + 4);
+            if (yMax - yMin == cell) return {ppem, yMax};
+            if (yMax - yMin > cell) return {prevPpem, prevMax};
+            prevPpem = ppem;
+            prevMax = yMax;
+        }
+        return {0, 0};
+    }
+    return {0, 0};
+}
 
 SizedFont sizedFont(const QStringList& families, int cell, int avgWidth, bool symbol)
 {
@@ -40,51 +82,50 @@ SizedFont sizedFont(const QStringList& families, int cell, int avgWidth, bool sy
     f.setFamilies(families);
     f.setHintingPreference(QFont::PreferFullHinting);
     f.setStyleStrategy(QFont::NoFontMerging);
-    int px = cell;
-    for (; px > 4; --px) {
-        f.setPixelSize(px);
-        const QFontMetrics m(f);
-        if (m.ascent() + m.descent() <= cell) break;
-    }
+    f.setPixelSize(cell);
     const QRawFont raw = QRawFont::fromFont(f);
-    const QByteArray os2 = raw.fontTable("OS/2");
-    const QByteArray head = raw.fontTable("head");
-    double emX = px;
-    unsigned unitsPerEm = 0;
-    if (os2.size() >= 4 && head.size() >= 20) {
-        const auto xAvg = static_cast<std::int16_t>(be16(os2, 2));
-        unitsPerEm = be16(head, 18);
-        if (xAvg > 0 && avgWidth > 0) emX = static_cast<double>(avgWidth) * unitsPerEm / xAvg;
-    }
-    if (std::abs(emX - px) > 0.01) f.setStretch(qBound(50, static_cast<int>(std::lround(100 * emX / px)), 200));
-
+    const QByteArray os2 = raw.fontTable("OS/2"), head = raw.fontTable("head"), hhea = raw.fontTable("hhea"),
+                     hmtx = raw.fontTable("hmtx");
     SizedFont out;
-    out.font = f;
-    const int ppem = std::max(1, static_cast<int>(emX));
-    // hdmx: version, record count, record size, then records of (pixel size, max width, widths).
-    const QByteArray hdmx = raw.fontTable("hdmx");
-    const char* record = nullptr;
-    if (hdmx.size() >= 8) {
-        const int count = static_cast<std::int16_t>(be16(hdmx, 2));
-        const qsizetype size = (static_cast<qsizetype>(be16(hdmx, 4)) << 16) | be16(hdmx, 6);
-        for (qsizetype i = 0; i < count && 8 + (i + 1) * size <= hdmx.size(); ++i)
-            if (static_cast<unsigned char>(hdmx.at(8 + i * size)) == ppem) record = hdmx.constData() + 8 + i * size;
+    const long long upm = head.size() >= 20 ? be16(head, 18) : 0;
+    if (upm == 0 || os2.size() < 78) {  // not a TrueType font we can read: Qt's own metrics
+        out.font = f;
+        out.ascent = QFontMetrics(f).ascent();
+        for (int c = 0; c < 256; ++c)
+            out.widths[static_cast<std::size_t>(c)] = QFontMetrics(f).horizontalAdvance(
+                PageFonts::decode(symbol ? pit::FontId::Symbol : pit::FontId::Base, std::string(1, static_cast<char>(c))));
+        return out;
     }
-    QRawFont rawX = raw;
-    rawX.setPixelSize(ppem);
+    const long long winAscent = be16(os2, 74), winDescent = be16(os2, 76), xAvg = s16(os2, 2);
+    auto [ppem, ascent] = vdmxPpem(raw.fontTable("VDMX"), cell);
+    if (ppem == 0) {
+        const long long units = winAscent + winDescent > 0 ? winAscent + winDescent : upm;
+        ppem = static_cast<int>(mulDiv(upm, cell, units));
+        if (ppem > 1 && mulDiv(units, ppem, upm) > cell) --ppem;
+        ascent = static_cast<int>(mulDiv(winAscent, ppem, upm));
+    }
+    ppem = std::max(ppem, 1);
+    const long long tmAve = std::max(1LL, mulDiv(xAvg, ppem, upm));
+    const double ratio = avgWidth > 0 ? static_cast<double>(avgWidth) / static_cast<double>(tmAve) : 1.0;
+    f.setPixelSize(ppem);
+    if (std::abs(ratio - 1) > 1e-9) f.setStretch(qBound(50, static_cast<int>(std::lround(100 * ratio)), 200));
+    out.font = f;
+    out.ascent = ascent;
+
+    // hhea: numberOfHMetrics at 34; hmtx: (advance, lsb) pairs, the last advance repeating.
+    const unsigned metrics = hhea.size() >= 36 ? be16(hhea, 34) : 0;
     for (int c = 0; c < 256; ++c) {
         const QString s = PageFonts::decode(symbol ? pit::FontId::Symbol : pit::FontId::Base,
                                             std::string(1, static_cast<char>(c)));
-        if (s.isEmpty()) continue;
+        if (s.isEmpty() || metrics == 0) continue;
         const QList<quint32> glyphs = raw.glyphIndexesForString(s);
         if (glyphs.isEmpty() || glyphs[0] == 0) continue;
-        const quint32 g = glyphs[0];
-        const long recordSize = record ? (static_cast<long>(be16(hdmx, 4)) << 16) | be16(hdmx, 6) : 0;
-        if (record && 2 + static_cast<long>(g) < recordSize)
-            out.widths[static_cast<std::size_t>(c)] = static_cast<unsigned char>(record[2 + g]);
-        else
-            out.widths[static_cast<std::size_t>(c)] =
-                static_cast<int>(std::lround(rawX.advancesForGlyphIndexes({g}).value(0).x()));
+        const int at = 4 * static_cast<int>(std::min<quint32>(glyphs[0], metrics - 1));
+        if (at + 2 > hmtx.size()) continue;
+        const long long a26 = mulDiv(be16(hmtx, at), 64LL * ppem, upm);
+        long long px26 = (a26 + 32) & ~63LL;
+        if (std::abs(ratio - 1) > 1e-9) px26 = std::llround(static_cast<double>(px26) * ratio);
+        out.widths[static_cast<std::size_t>(c)] = static_cast<int>(px26 >> 6);
     }
     return out;
 }
@@ -126,6 +167,7 @@ PageFonts::PageFonts(const QString& dataFolder)
                                             sizedFont({symbolFamily}, 19, 7, true)};
     for (const auto f : {pit::FontId::Base, pit::FontId::Small, pit::FontId::Symbol}) {
         fonts_[index(f)] = sized[index(f)].font;
+        ascent_[index(f)] = sized[index(f)].ascent;
         widths_[index(f)] = sized[index(f)].widths;
     }
 }
@@ -149,7 +191,7 @@ void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, false);
-    p.setRenderHint(QPainter::TextAntialiasing, true);
+    p.setRenderHint(QPainter::TextAntialiasing, false);
     for (const auto& op : ops) {
         const QColor color(op.color.r, op.color.g, op.color.b);
         switch (op.kind) {
@@ -158,7 +200,7 @@ void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp
             p.setFont(f);
             p.setPen(color);
             // GDI places the cell's top-left corner; Qt draws on the baseline.
-            const int baseline = op.points[1] + QFontMetrics(f).ascent();
+            const int baseline = op.points[1] + fonts.ascent(op.font);
             p.drawText(op.points[0], baseline, PageFonts::decode(op.font, op.text));
             break;
         }

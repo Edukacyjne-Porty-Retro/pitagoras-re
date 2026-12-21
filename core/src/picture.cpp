@@ -26,6 +26,18 @@ std::string upper(std::string s)
 
 // Rounding of the original's FISTP in the default mode: half to even, into 32 bits (out of range
 // or NaN: 0x80000000), of which the callers keep the low 16 bits.
+// The value as Turbo Pascal's 6-byte Real holds it: the mantissa cut to 40 bits, rounded half up
+// by the 41st bit; tiny values become 0 (render.md, "Numbers") [code 1128:1172-11a7].
+double r48(double v)
+{
+    if (v == 0 || !std::isfinite(v)) return v;
+    int e = 0;
+    const double m = std::frexp(std::abs(v), &e);  // m in [0.5, 1)
+    if (e < -128) return 0;
+    const double q = std::floor(std::ldexp(m, 40) + 0.5);
+    return std::copysign(std::ldexp(q, e - 40), v);
+}
+
 int rnd(double v)
 {
     if (!(std::abs(v) < 2147483647.0)) return 0;
@@ -186,8 +198,8 @@ private:
 
     void set_scales()
     {
-        sx_ = rx_ != 0 ? std::abs((right_ - left_) / rx_) : 0;
-        sy_ = ry_ != 0 ? std::abs((bottom_ - top_) / ry_) : 0;
+        sx_ = rx_ != 0 ? r48(std::abs((right_ - left_) / rx_)) : 0;
+        sy_ = ry_ != 0 ? r48(std::abs((bottom_ - top_) / ry_)) : 0;
     }
 
     // --- Commands ------------------------------------------------------------------------------
@@ -258,8 +270,8 @@ private:
         b_ = num(s, 2);
         c_ = num(s, 3);
         d_ = num(s, 4);
-        rx_ = std::abs(c_) + std::abs(a_);
-        ry_ = std::abs(d_) + std::abs(b_);
+        rx_ = r48(std::abs(c_) + std::abs(a_));
+        ry_ = r48(std::abs(d_) + std::abs(b_));
         set_scales();
     }
 
@@ -593,7 +605,7 @@ double picture_number(const std::string& field)
     std::string f;
     for (const char c : field)
         if (c != ' ') f += c;
-    return NumberReader(f).read();
+    return r48(NumberReader(f).read());
 }
 
 int layout_picture(const std::vector<std::string>& lines, int y, const FontMetrics& m,

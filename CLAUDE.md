@@ -67,6 +67,9 @@ A textbook topic (by name or number), and one picture block as drawing operation
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-P.BNK/PODR.DAT#Czworokat' --png work/page.png
 ```
 
+Add `--ops` to print the drawing operations with the real fonts, for comparing with a relay trace
+of the original (`docs/render.md#checked-against-the-original`).
+
 An exercise's picture pane ("Obrazki"), drawn as its client area:
 
 ```bash

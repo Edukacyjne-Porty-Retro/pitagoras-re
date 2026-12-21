@@ -23,6 +23,7 @@ public:
     int width(pit::FontId f, unsigned char c) const override;
 
     const QFont& font(pit::FontId f) const { return fonts_[index(f)]; }
+    int ascent(pit::FontId f) const { return ascent_[index(f)]; }  // baseline below the cell top
     bool symbolLoaded() const { return symbolLoaded_; }
 
     // The Unicode text of bytes drawn in font f.
@@ -32,6 +33,7 @@ private:
     static std::size_t index(pit::FontId f) { return static_cast<std::size_t>(f); }
     std::array<QFont, 3> fonts_;
     std::array<int, 3> cell_{16, 14, 19};
+    std::array<int, 3> ascent_{};
     std::array<std::array<int, 256>, 3> widths_{};
     bool symbolLoaded_ = false;
 };
