@@ -200,8 +200,10 @@ substring (`\COLOR` and `\TEXTCOLOR` after upper-casing the line); the first tha
 **Arguments [code 1068:00a2, 1068:02d5].** Argument *n* is the *n*-th comma-separated field of the
 text after the line's first space. When the line has a `$`, the text is first cut at the `$`, its
 spaces are removed and an `a` is appended. Fields are read as numbers by a parser shared with the
-answer checker (1080:0904); it is traced in M4. Until then the port reads decimals and `s(x)` as
-√x, with an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer arguments
+answer checker (1080:0904). It is an expression evaluator: its term level combines factors with
+`*` and `/` **[code 1080:0766]**, and the plots use fractions such as `1/6` **[data]**. It is traced
+in full in M4. Until then the port reads `+ - * /`, parentheses, decimals and `s(x)` as √x, with
+an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer arguments
 (`\window`, colours) are the same fields as integers. Every pixel coordinate is rounded half to
 even (`FISTP` in the default mode) **[code 1128:11d8]**.
 
@@ -276,8 +278,62 @@ walk, but each step plots one pixel SetPixel(P(t − 90)) in the text colour, an
 instead jumps t by 3 more without plotting **[code 1068:6902–70e8]**. The solid and dotted arcs of
 the same angles are therefore half a turn apart.
 
-**`\cls`** does nothing. The function plots (`\squarefn` … `\sqroversqr`, 489 lines in the data)
-are not traced yet; the port draws nothing for them.
+**`\cls`** does nothing **[code 1068:5d71]**.
+
+### Function plots
+
+The fifteen plot commands share one scheme **[code 1068:2b48–6902]**:
+
+1. Draw the axes, as `\linefn` does (which also stops the tracking of the lowest y).
+2. Read the arguments p1, p2, … (all reals).
+3. Step = 1/sx (one pixel); x starts at a (the left end of `\scale`), or at a + step where the
+   table says so.
+4. Loop: compute y (below), multiply it by the integer DS:3aac, which `\scale` sets to 1
+   **[code 1068:1d35]**. The first point is a MoveTo, each point (the first too) a LineTo, both
+   through the axis maps. Then x += step, and repeat while x < c (the loop runs at least once).
+
+Points map like every other picture point: the rounded value's low 16 bits are the coordinate, as
+`RTL_Round` stores a 32-bit integer and the maps return its low word; a value beyond the 32-bit
+range gives 0 **[code 1128:11d8, 1068:0438]**. Near an asymptote this can fold a huge y back into
+the window.
+
+There is one variable y for the whole picture. Where the table says "y kept", a point whose new
+value is rejected is drawn with the y of the previous point (or of the previous plot; before any, the variable is not
+initialised, and the port takes 0). "Skipped" means no drawing for that x at all.
+
+The angle of the trigonometric plots is t = p3·x + p4·π (p4 in units of π, e.g. `1/6`).
+
+| Command | Start | y | Rejections |
+|---|---|---|---|
+| `\squarefn p1,p2,p3` | a + step | p1·x² + p2·x + p3 | — |
+| `\sin p1,p2,p3,p4` | a | p1 + p2·sin t | — |
+| `\cos p1,p2,p3,p4` | a | p1 + p2·cos(p3 + x + p4·π) (sic: `+`, not `·`, **[code 1068:2f70]**) | — |
+| `\tg p1,p2,p3,p4` | a | p1 + p2·sin t / cos t | y kept unless −10000 < y < 10000 and cos t ≠ 0 |
+| `\ctg p1,p2,p3,p4` | a | p1 + p2·cos t / sin t | skipped if sin t = 0; y kept unless −10000 < y < 10000 |
+| `\ftrln p1,…,p8` | a | p7 = 1: p1 + p2·sin t; 2: p1 + p2·cos t; 3: p1 + p2·sin t / t | y kept for other p7, and for p7 = 3 when t = 0 |
+| `\twofn2 p1,…,p7` | a | p4 > x: p1·x² + p2·x + p3, else p5·x² + p6·x + p7 | — |
+| `\powerln p1,…,p6` | a | p1·p2^(p3·x + p4) + p5; with p6 ≠ 0 the exponent is \|p3·x + p4\| | — |
+| `\logln p1,…,p7` | −p4/p3 + 0.001 + step | p1·ln\|p3·x + p4\| / ln p2, then \|y\| if p6 ≠ 0, then + p5, then \|y\| if p7 ≠ 0 | — |
+| `\cube p1,…,p4` | a | p1·x³ + p2·x² + p3·x + p4 | — |
+| `\cubeoversqr p1,…,p7` | a | (p1·x³ + p2·x² + p3·x + p4) / (p5·x² + p6·x + p7) | — |
+| `\poly4 p1,…,p5` | a + step | p1·x⁴ + … + p5 | no LineTo unless \|y\| < 1000 (the pen stays at the last point drawn) |
+| `\poly6 p1,…,p7` | a + step | p1·x⁶ + … + p7 | as `\poly4` |
+| `\sqrbsqrt p1,…,p6` | a | (p1·x² + p2·x + p3)·√(p4·x² + p5·x + p6) | skipped unless the radicand > 0; y kept unless −10000 < y < 10000 |
+| `\sqroversqr p1,…,p6` | a | (p1·x² + p2·x + p3) / (p4·x² + p5·x + p6) | skipped if the denominator is 0; y kept unless −10000 < y < 10000 |
+
+Notes **[code]** to the table:
+
+- `\ftrln` then draws, when p8 = 1 and p2 ≠ 0, the straight line from (a, p5·a + p6) to
+  (c, p5·c + p6) **[1068:3a63–3bae]**.
+- `\logln` starts at the zero of p3·x + p4, whatever a is **[1068:4ba0–4be7]**.
+- `\poly4` and `\poly6` also skip the LineTo when x equals the x of the previous point drawn by a
+  `\poly`/`\tg` command, which in practice never happens (x always grows) **[1068:5777–57ad]**.
+- The pen: only `\squarefn` selects one, the dotted or the solid pen as `\dotted`/`\solid` last
+  chose (after a SelectObject of the literal handle 7, which does nothing) **[1068:2b72–2bef]**.
+  The others keep the stock black pen of the line, so they are solid.
+- Runtime functions: sqrt 1128:1219, sin 121d, cos 1221, ln 1229, exp 122d (p2^e is
+  exp(e·ln p2)). Constants: step numerator 1.0 (1068:14cb), ±10000 (14e7, 14e3), 0.001 (151b),
+  1000 (153f).
 
 ### Consequences to check against the original
 

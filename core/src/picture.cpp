@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <utility>
 
@@ -23,8 +24,13 @@ std::string upper(std::string s)
     return s;
 }
 
-// Rounding of the original's FISTP in the default mode: half to even.
-int rnd(double v) { return static_cast<int>(std::lrint(v)); }
+// Rounding of the original's FISTP in the default mode: half to even, into 32 bits (out of range
+// or NaN: 0x80000000), of which the callers keep the low 16 bits.
+int rnd(double v)
+{
+    if (!(std::abs(v) < 2147483647.0)) return 0;
+    return static_cast<std::int16_t>(static_cast<std::uint32_t>(std::lrint(v)) & 0xffffu);
+}
 
 // The text after the n-th comma of the line (\text), at most 100 bytes of the line considered.
 std::string after_commas(std::string s, int n)
@@ -200,7 +206,7 @@ private:
             "\\poly6",    "\\cls",    "\\sqrbsqrt", "\\sqroversqr"};
         if (has(s, "\\segment")) return segment(s);
         for (const char* p : plots)
-            if (has(s, p)) return;  // function plots: not traced yet; \cls does nothing
+            if (has(s, p)) return plot(p + 1, s);
         if (has(s, "\\ellipse")) ellipse(s);
     }
 
@@ -296,6 +302,96 @@ private:
         line({x1, py1, x2, py2});
     }
 
+    // The function plots (render.md, "Function plots").
+    void plot(const std::string& cmd, const std::string& s)
+    {
+        if (cmd == "cls") return;
+        axes();
+        double p[9] = {};
+        for (int i = 1; i <= 8; ++i) p[i] = num(s, i);
+        const double step = 1 / sx_;
+        const bool from_step = cmd == "squarefn" || cmd == "poly4" || cmd == "poly6";
+        double x = from_step ? a_ + step : a_;
+        if (cmd == "logln") x = -p[4] / p[3] + 0.001 + step;
+        const bool own_pen = cmd == "squarefn";
+        const bool poly = cmd == "poly4" || cmd == "poly6";
+        const auto in_range = [](double v) { return v < 10000 && v > -10000; };
+        const auto quad = [&](int i, double t) { return p[i] * t * t + p[i + 1] * t + p[i + 2]; };
+        std::vector<int> pts;
+        bool first = true;
+        long count = 0;
+        const auto flush = [&] {
+            if (pts.size() >= 4) line(std::move(pts), own_pen && dotted_);
+            pts.clear();
+        };
+        do {
+            const double t = p[3] * x + p[4] * kPi;
+            bool skip = false;
+            if (cmd == "squarefn") y_plot_ = quad(1, x);
+            else if (cmd == "sin") y_plot_ = p[1] + p[2] * std::sin(t);
+            else if (cmd == "cos") y_plot_ = p[1] + p[2] * std::cos(p[3] + x + p[4] * kPi);
+            else if (cmd == "tg") {
+                const double v = p[1] + p[2] * std::sin(t) / std::cos(t);
+                if (in_range(v) && std::cos(t) != 0) y_plot_ = v;
+            } else if (cmd == "ctg") {
+                if (std::sin(t) == 0) skip = true;
+                else if (const double v = p[1] + p[2] * std::cos(t) / std::sin(t); in_range(v))
+                    y_plot_ = v;
+            } else if (cmd == "ftrln") {
+                if (p[7] == 1) y_plot_ = p[1] + p[2] * std::sin(t);
+                else if (p[7] == 2) y_plot_ = p[1] + p[2] * std::cos(t);
+                else if (p[7] == 3 && t != 0) y_plot_ = p[1] + p[2] * std::sin(t) / t;
+            } else if (cmd == "twofn2") y_plot_ = p[4] > x ? quad(1, x) : quad(5, x);
+            else if (cmd == "powerln") {
+                const double e = p[6] == 0 ? p[3] * x + p[4] : std::abs(p[3] * x + p[4]);
+                y_plot_ = p[1] * std::exp(e * std::log(p[2])) + p[5];
+            } else if (cmd == "logln") {
+                double v = p[1] * std::log(std::abs(p[3] * x + p[4])) / std::log(p[2]);
+                if (p[6] != 0) v = std::abs(v);
+                v += p[5];
+                if (p[7] != 0) v = std::abs(v);
+                y_plot_ = v;
+            } else if (cmd == "cube") y_plot_ = ((p[1] * x + p[2]) * x + p[3]) * x + p[4];
+            else if (cmd == "cubeoversqr")
+                y_plot_ = (((p[1] * x + p[2]) * x + p[3]) * x + p[4]) / quad(5, x);
+            else if (poly) {
+                const int n = cmd == "poly4" ? 5 : 7;
+                double v = 0;
+                for (int i = 1; i <= n; ++i) v = v * x + p[i];
+                y_plot_ = v;
+            } else if (cmd == "sqrbsqrt") {
+                const double r = quad(4, x);
+                if (!(r > 0)) skip = true;
+                else if (const double v = quad(1, x) * std::sqrt(r); in_range(v)) y_plot_ = v;
+            } else if (cmd == "sqroversqr") {
+                const double d = quad(4, x);
+                if (d == 0) skip = true;
+                else if (const double v = quad(1, x) / d; in_range(v)) y_plot_ = v;
+            }
+            if (!skip) {
+                const int px = AX(x), py = AY(y_plot_);
+                if (first) {
+                    flush();
+                    pts = {px, py};
+                    first = false;
+                }
+                // \poly4 and \poly6 leave the pen where it is for |y| >= 1000.
+                if (!poly || std::abs(y_plot_) < 1000) {
+                    pts.push_back(px);
+                    pts.push_back(py);
+                }
+            }
+            const double next = x + step;
+            // Port guard: the original would loop for ever where the step is lost in x, or run
+            // past any sensible width (damaged input).
+            if (next == x || ++count > 1000000) break;
+            x = next;
+        } while (x < c_);
+        flush();
+        if (cmd == "ftrln" && p[8] == 1 && p[2] != 0)
+            line({AX(a_), AY(p[5] * a_ + p[6]), AX(c_), AY(p[5] * c_ + p[6])});
+    }
+
     void axis()
     {
         const int l = left_, r = right_;
@@ -369,6 +465,7 @@ private:
     bool dotted_ = false;
     bool axes_ = false;
     int max_y_ = 0;
+    double y_plot_ = 0;  // one y for the whole picture (render.md, "Function plots")
     int max_h_ = 0;
     int min_d_ = 20000;
 };
@@ -397,21 +494,84 @@ std::string picture_field(const std::string& line, int n)
     return f;
 }
 
+namespace {
+
+// Port reading of the shared number parser (1080:0904), until it is traced in M4: sums of
+// products of factors; a factor is an optional sign, then a decimal, [factor]s(x) for
+// factor * sqrt(x), or a parenthesised expression.
+class NumberReader {
+public:
+    explicit NumberReader(std::string s) : s_(std::move(s)) {}
+    double read() { return sum(); }
+
+private:
+    char peek() const { return i_ < s_.size() ? s_[i_] : '\0'; }
+    double sum()
+    {
+        double v = product();
+        while (peek() == '+' || peek() == '-') {
+            const char op = s_[i_++];
+            const double r = product();
+            v = op == '+' ? v + r : v - r;
+        }
+        return v;
+    }
+    double product()
+    {
+        double v = factor();
+        while (peek() == '*' || peek() == '/') {
+            const char op = s_[i_++];
+            const double r = factor();
+            v = op == '*' ? v * r : v / r;
+        }
+        return v;
+    }
+    double factor()
+    {
+        if (++depth_ > 64) return 0;
+        double v = 0;
+        if (peek() == '-') {
+            ++i_;
+            v = -factor();
+        } else if (peek() == '+') {
+            ++i_;
+            v = factor();
+        } else if (peek() == '(') {
+            ++i_;
+            v = sum();
+            if (peek() == ')') ++i_;
+        } else if (peek() == 's' && i_ + 1 < s_.size() && s_[i_ + 1] == '(') {
+            i_ += 2;
+            v = std::sqrt(sum());
+            if (peek() == ')') ++i_;
+        } else {
+            const char* begin = s_.c_str() + i_;
+            char* end = nullptr;
+            v = std::strtod(begin, &end);
+            if (end == begin) {
+                if (i_ < s_.size()) ++i_;  // skip what is not understood
+            } else {
+                i_ += static_cast<std::size_t>(end - begin);
+            }
+            if (peek() == 's' || peek() == '(') v *= factor();  // 2s(3), 2(3)
+        }
+        --depth_;
+        return v;
+    }
+
+    std::string s_;
+    std::size_t i_ = 0;
+    int depth_ = 0;
+};
+
+}  // namespace
+
 double picture_number(const std::string& field)
 {
-    // Port reading, until the shared number parser (1080:0904) is traced in M4: a decimal, or
-    // [factor]s(x) for factor * sqrt(x).
     std::string f;
     for (const char c : field)
         if (c != ' ') f += c;
-    if (const std::size_t p = f.find("s("); p != std::string::npos) {
-        const std::string pre = f.substr(0, p);
-        double factor = 1;
-        if (pre == "-") factor = -1;
-        else if (!pre.empty() && pre != "+") factor = std::strtod(pre.c_str(), nullptr);
-        return factor * std::sqrt(std::strtod(f.c_str() + p + 2, nullptr));
-    }
-    return std::strtod(f.c_str(), nullptr);
+    return NumberReader(f).read();
 }
 
 int layout_picture(const std::vector<std::string>& lines, int y, const FontMetrics& m,

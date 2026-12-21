@@ -304,6 +304,30 @@ void test_picture()
           "picture: square operations");
     check(pit::layout_picture(square, 2, m, nullptr, pit::PictureAdvance::Lowest) == 108,
           "picture: textbook advance is the lowest y + 17");
+
+    // Arguments are expressions (the plots use fractions of pi).
+    check(std::abs(pit::picture_number("1/6") - 1.0 / 6) < 1e-12, "picture: 1/6");
+    check(std::abs(pit::picture_number("-1/3") + 1.0 / 3) < 1e-12, "picture: -1/3");
+    check(pit::picture_number("2*3+1") == 7, "picture: 2*3+1");
+
+    // Plots (render.md, "Function plots"). Window 1,1,21,9 on a page: 130 x 130 pixels, scale
+    // -5..5, so 13 pixels a unit; the highest plotted point lies 10 below the line top, so the
+    // picture moves up by 10 and the window's top is at y = 2.
+    const auto plot = [&](const char* cmd) {
+        std::vector<pit::DrawOp> o;
+        pit::layout_picture({"\\window 1,1,21,9", "\\scale -5,-5,5,5", cmd}, 2, m, &o);
+        std::vector<std::string> d;
+        for (const auto& op : o) d.push_back(pit::describe(op));
+        return d;
+    };
+    // \cos adds p3 to x: with p3 = 0 it still draws cos x; at x = -5, y = 2 + (5 - cos 5) * 13.
+    const auto cosine = plot("\\cos 0,1,0,0");
+    check(cosine.size() >= 2 && cosine[cosine.size() - 2].rfind("line 10,63,10,63,11,64,", 0) == 0,
+          "picture: \\cos reads p3 + x");
+    // \ftrln with p8 = 1 ends with the line y = p5 x + p6 across the scale.
+    const auto ftrln = plot("\\ftrln 0,1,1,0,1,0,1,1");
+    check(ftrln.size() >= 2 && ftrln[ftrln.size() - 2] == "line 10,132,140,2",
+          "picture: \\ftrln straight line");
 }
 
 int main()

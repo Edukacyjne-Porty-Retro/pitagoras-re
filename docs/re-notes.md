@@ -122,6 +122,15 @@ Rules in `docs/render.md#pictures`; addresses here.
   (one kernel 126d, CL = 0 or 2; zero gives 1 only for CL = 2).
 - Constants: 1068:0cc7 = 3.0 (tick threshold), 0ccb = 1.0, 14d4 = π (extended), 14f2 = 2.0,
   14f6 = 3.0, 156e = 180.0; DS:1f26 "1", DS:1f28 "0", DS:1f2a "1".
+- Plots: `\squarefn` 2b48, `\cos` 2e2f, `\ctg` 309d, `\ftrln` 3552, `\twofn2` 3bb1, `\tg` 3f4a,
+  `\sin` 4440, `\powerln` 46ae, `\logln` 4a34, `\cube` 4e2e, `\cubeoversqr` 50e8, `\poly4` 5486,
+  `\poly6` 5869, `\cls` 5d71, `\sqrbsqrt` 5d95, `\sqroversqr` 6353. Frame: p1… at BP-0xbe, -0xc4,
+  -0xca, … (6 bytes each), x BP-0x82, step BP-0x7c, y BP-0x88, first-point flag BP-0x5b. Runtime:
+  sqrt 1128:1219, ln 1229, exp 122d (and arctan 1225, unused here). The y multiplier DS:3aac is
+  only ever set to 1 (by `\scale`, 1068:1d35 and twin 894a).
+- `Picture_Measure` draws into a memory DC (CreateCompatibleDC of DS:41ee, 1030:51f2), so it
+  shows nothing; its plot loops map every point, which counts toward the picture's placement.
+- Number parser 1080:0904 is an expression evaluator; 1080:0766 is its `*`/`/` level.
 - Callers: `TextPage_Paint` 1030:526f / 52f9 (block handling 1030:50c1–5379, flag DS:3a9e,
   heights DS:3a9c), plus 1030:a3ed and 1030:bc8d (not looked at yet).
 - `HelpWindow_Init` 1030:5dc3: the hint / solution / textbook window ("Wskazówki",
