@@ -230,12 +230,22 @@ integer, ties to even (FISTP, 1128:11d8): 23 of 40 gives 58, 59 of 200 gives 29 
 29.4999…), 1 of 8 gives 12 **[code]**. Observed in Symetria (3 points, `/W/` 2, one question): right
 at once 100 %, wrong then right 33 %, wrong twice 0 %, each shown as "Poprzedni wynik" and "Wynik"
 **[obs]**. It is stored per exercise in the student's results, where 200
-means "not done" (M6). A total of 0 divides 0 by 0, which the original does not guard
-**[unconfirmed what happens]**.
+means "not done" (M6). A total of 0 would divide 0 by 0, which the original does not guard; no
+exercise has one (all 3331 questions carry a positive `\points`) **[data]**, and the port gives 0.
 
-**Failed** (1030:7030): on one exit path (which one is **[unconfirmed]**: leaving the exercise
-before finishing, presumably), an exercise with `\globalexit` or with a single question shows
-"Ocena za zadanie - niedostateczny" and ends as failed, scoring 0. A multi-question exercise without
-`\globalexit` leaves normally and keeps the points of its done questions.
+**Leaving early** (1030:6ce5 closes the window): the window keeps a flag at +0x96, cleared when it
+opens and set by a revealed hint, a wrong answer or a right answer (1030:96fe, 7f0a, 71ea)
+**[code]**. Closing the window (the toolbar's *Wyjście* button, 0x456) before every question is
+done:
 
-The port: `core/include/pit/scoring.hpp` (`ExerciseScore`, `x87_percent`).
+- with the flag clear, the window just closes and no result is stored **[code; obs: Rozwiązane
+  stays 0 %]**;
+- with the flag set, the window ends through 1030:7030. An exercise with one question or with
+  `\globalexit` shows the box "Ocena za zadanie - niedostateczny" (an information icon) and ends as
+  failed (0x32), scoring 0 **[code; obs: after one wrong answer, and after one revealed hint, in
+  Symetria; the chooser then shows "Poprzedni wynik: 0 %" and Rozwiązane counts it]**. Any other
+  exercise ends with 0 and no box, keeping the points of its done questions **[code]**; only 15
+  exercises are of that kind, all in test files (PIT-PE `!ALG`, `!GEO`, PIT-LM `TEST-ALG`,
+  `TEST-GEO`) **[data]**, and in test mode the window ends with 0x58 instead (M6) **[code]**.
+
+The port: `core/include/pit/scoring.hpp` (`ExerciseScore`, with `leave()` for leaving early; `x87_percent`).

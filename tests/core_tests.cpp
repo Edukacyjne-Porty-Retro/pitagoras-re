@@ -454,6 +454,17 @@ void test_scoring()
     check(n.earned(ExerciseEnd::Other) == 2 && n.percent(ExerciseEnd::Other) == 50,
           "without \\globalexit leaving keeps the done questions");
 
+    check(n.leave() == ExerciseEnd::Other, "leave: two questions, no \\globalexit, no box");
+    check(g.leave() == ExerciseEnd::Failed, "leave: \\globalexit gives niedostateczny");
+    pit::ExerciseScore one({3}, {2}, false);
+    check(!one.touched() && !one.leave(), "leave untouched: nothing stored");
+    one.hint_shown(0, 0);
+    check(one.leave() == ExerciseEnd::Failed, "leave after a hint, one question: niedostateczny");
+    pit::ExerciseScore one2({3}, {2}, false);
+    one2.wrong(0);
+    check(one2.leave() == ExerciseEnd::Failed && one2.percent(*one2.leave()) == 0,
+          "leave after a wrong answer: niedostateczny, 0% (observed, 7SYM-01)");
+
     check(pit::x87_percent(23, 40) == 58, "57.5 computed exactly rounds to even 58");
     check(pit::x87_percent(1, 8) == 12 && pit::x87_percent(3, 8) == 38, "ties to even");
     check(pit::x87_percent(59, 200) == 29, "8087 quotient rounding: 29.4999...");

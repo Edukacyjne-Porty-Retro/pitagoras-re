@@ -175,7 +175,11 @@ Rules in [answers.md](answers.md).
     is done.
   - `ExerciseWin_HintPenalty` 1030:96fe (message wParam = `\lose` amount), `ExerciseWin_EndScore`
     1030:8dc6 (wParam 100, 0x58, 0x32 or other; 100.0 single at 1030:8dc2; results 200 = not done;
-    writes to the collections DS:4022 and DS:401e), `ExerciseWin_Niedostateczny` 1030:7030 (DS:17d0).
+    writes to the collections DS:4022 and DS:401e), `ExerciseWin_Niedostateczny` 1030:7030 (DS:17d0;
+    reached with wParam 100 from 0x456: test mode +0xb0 → 0x44c 0x58; one question or
+    `\globalexit` → box, 0x44c 0x32; else 0x44c 0), `ExerciseWin_Close` 1030:6ce5 (sends 0x456 with
+    100 instead of closing when the touched flag +0x96 is 1, the wParam is not 99 and +0x9b is 0;
+    +0x96 is cleared in `ExerciseWin_Init` and set at 96fe, 71ea, 7f0a, and always in test mode).
 - Answer field (1070): `AnswerField_Key` 1070:48d5 (keys and cursor moves; allowed keys set
   1070:489d, cursor-position glyphs set 1070:487b, inserted symbols 1070:48bd–48d1),
   `AnswerField_Clear` 1070:02c2 (`||`), `AnswerField_FillTeacher` 1070:2bae, the toolbar buttons

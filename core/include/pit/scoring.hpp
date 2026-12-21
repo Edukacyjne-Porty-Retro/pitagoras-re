@@ -3,6 +3,7 @@
 // Points of an exercise while it is being solved, and its score at the end
 // (docs/answers.md#points-and-score).
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,14 @@ public:
     void correct(int q);
     WrongOutcome wrong(int q);
 
+    // Whether a hint was revealed or an answer given (the window's flag at +0x96).
+    bool touched() const { return touched_; }
+
+    // The end when the student closes the window before every question is done (1030:6ce5,
+    // 1030:7030): none when nothing was touched (no result is stored); Failed, shown as the box
+    // "Ocena za zadanie - niedostateczny", for one question or \globalexit; Other otherwise.
+    std::optional<ExerciseEnd> leave() const;
+
     // The question shown after one is done: the first open one from the start, or -1 when all are
     // done (the exercise then ends with AllCorrectLast or AllWrongLast).
     int next_open() const;
@@ -52,6 +61,7 @@ private:
     std::vector<int> points_, wrong_, left_;
     std::vector<char> done_;
     bool globalexit_;
+    bool touched_ = false;
 };
 
 // Round(earned / total * 100) as the 8087 computes it: quotient and product rounded to a 64-bit

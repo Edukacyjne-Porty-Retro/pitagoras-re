@@ -51,17 +51,20 @@ ExerciseScore::ExerciseScore(const Exercise& exercise)
 
 void ExerciseScore::hint_shown(int q, int lose)
 {
+    touched_ = true;
     int& left = left_.at(q);
     left = left < lose ? 0 : left - lose;
 }
 
 void ExerciseScore::correct(int q)
 {
+    touched_ = true;
     done_.at(q) = 1;
 }
 
 WrongOutcome ExerciseScore::wrong(int q)
 {
+    touched_ = true;
     int& left = left_.at(q);
     if (left - wrong_.at(q) < 1) {
         left = 0;
@@ -70,6 +73,13 @@ WrongOutcome ExerciseScore::wrong(int q)
     }
     left -= wrong_.at(q);
     return WrongOutcome::TryAgain;
+}
+
+std::optional<ExerciseEnd> ExerciseScore::leave() const
+{
+    if (!touched_)
+        return std::nullopt;
+    return questions() == 1 || globalexit_ ? ExerciseEnd::Failed : ExerciseEnd::Other;
 }
 
 int ExerciseScore::next_open() const
