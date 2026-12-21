@@ -1,0 +1,358 @@
+#include "pit/dump.hpp"
+
+#include "pit/archive.hpp"
+#include "pit/bmp.hpp"
+#include "pit/cp1250.hpp"
+#include "pit/riff.hpp"
+#include "pit/strings.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace pit {
+
+namespace {
+
+using namespace std::string_literals;
+
+std::string num(long long v)
+{
+    return std::to_string(v);
+}
+
+std::string unum(unsigned long long v)
+{
+    return std::to_string(v);
+}
+
+ByteView view(const std::string& s)
+{
+    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
+}
+
+ByteView view(const Bytes& b)
+{
+    return {b.data(), b.size()};
+}
+
+std::string quote4(const std::array<std::uint8_t, 4>& a)
+{
+    return dump_quote(ByteView(a.data(), a.size()));
+}
+
+std::string upper(std::string s)
+{
+    for (auto& c : s)
+        if (c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+    return s;
+}
+
+bool ends_with(const std::string& s, std::string_view suffix)
+{
+    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::string hex(ByteView d)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string s;
+    for (std::uint8_t b : d) {
+        s.push_back(digits[b >> 4]);
+        s.push_back(digits[b & 15]);
+    }
+    return s;
+}
+
+void line(std::string& out, const std::string& text)
+{
+    out += text;
+    out += '\n';
+}
+
+// --- kinds (same table as tools/pitfmt.py kind_of) ----------------------------------------------
+
+std::string kind_of(const std::string& name, ByteView d, bool in_archive)
+{
+    const std::string up = upper(name);
+    if (!archive_magic(d).empty())
+        return "archive";
+    if (d.size() >= 4 && std::memcmp(d.data(), "RIFF", 4) == 0)
+        return "riff";
+    if (d.size() >= 2 && d[0] == 'B' && d[1] == 'M')
+        return "bmp";
+    if (ends_with(up, ".EXF"))
+        return "exf";
+    if (in_archive || up == "PIT.LST")
+        return "strings";
+    if (up == "PIT.NAM" || up == "PIT.CNT" || ends_with(up, ".URL"))
+        return "lines";
+    if (up == "BANK.CFG")
+        return "text";
+    if (up == "PIT.CFG" || up == "PIT.WTS" || up == "ZK.DAT")
+        return "bytes";
+    return "opaque";
+}
+
+// --- per kind -----------------------------------------------------------------------------------
+
+struct Member {
+    std::string path;
+    ByteView data;
+};
+
+std::vector<Member> dump_archive(const std::string& path, ByteView d, std::string& out)
+{
+    const Archive a = parse_archive(d);
+    line(out, "  archive magic=" + a.magic + " count=" + unum(a.count) + " dir_end=" + unum(a.dir_end));
+    std::size_t pos = a.dir_end;
+    for (std::size_t i = 0; i < a.entries.size(); ++i) {
+        const auto& e = a.entries[i];
+        const std::size_t start = std::size_t{e.offset} + archive_base;
+        line(out, "  entry " + unum(i) + " name=" + dump_quote(view(e.name)) + " offset=" + unum(e.offset)
+                      + " size=" + unum(e.size));
+        if (start != pos)
+            line(out, "  layout "s + (start > pos ? "gap" : "overlap") + " at=" + unum(pos)
+                          + " len=" + unum(start > pos ? start - pos : pos - start));
+        pos = start + e.size;
+    }
+    if (pos != d.size())
+        line(out, "  layout trailing at=" + unum(pos) + " len=" + unum(d.size() - pos)
+                      + " fnv=" + fnv1a64_hex(d.subspan(std::min(pos, d.size()))));
+    std::vector<Member> members;
+    for (const auto& e : a.entries)
+        members.push_back({path + "/" + std::string(e.name.begin(), e.name.end()), e.data});  // raw CP1250
+    return members;
+}
+
+void dump_strings(ByteView d, std::string& out, std::uint8_t key, std::string_view terminator)
+{
+    const auto recs = parse_strings(d, key);
+    const bool term = !recs.empty()
+                   && std::string_view(reinterpret_cast<const char*>(recs.back().data()), recs.back().size()) == terminator;
+    line(out, "  strings count=" + unum(recs.size()) + " xor=" + unum(key) + " terminator=" + (term ? "yes" : "no"));
+    for (std::size_t i = 0; i < recs.size(); ++i)
+        line(out, "  s " + unum(i) + " " + dump_quote(view(recs[i])));
+}
+
+void dump_lines(ByteView d, std::string& out)
+{
+    std::vector<ByteView> parts;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i + 1 < d.size();) {
+        if (d[i] == '\r' && d[i + 1] == '\n') {
+            parts.push_back(d.subspan(start, i - start));
+            i += 2;
+            start = i;
+        } else {
+            ++i;
+        }
+    }
+    parts.push_back(d.subspan(start));
+    const bool final = parts.back().empty();
+    if (final)
+        parts.pop_back();
+    line(out, "  lines count=" + unum(parts.size()) + " final_crlf=" + (final ? "yes" : "no"));
+    for (std::size_t i = 0; i < parts.size(); ++i)
+        line(out, "  l " + unum(i) + " " + dump_quote(parts[i]));
+}
+
+void dump_bmp(ByteView d, std::string& out)
+{
+    const Bmp h = parse_bmp_headers(d);
+    line(out, "  bmp file_size=" + unum(h.file_size) + " reserved=" + unum(h.reserved1) + "," + unum(h.reserved2)
+                  + " off_bits=" + unum(h.off_bits));
+    line(out, "  bmp info=" + unum(h.info_size) + " width=" + num(h.width) + " height=" + num(h.height)
+                  + " planes=" + unum(h.planes) + " bpp=" + unum(h.bpp) + " compression=" + unum(h.compression)
+                  + " image_size=" + unum(h.image_size) + " ppm=" + num(h.x_ppm) + "," + num(h.y_ppm)
+                  + " clr_used=" + unum(h.clr_used) + " clr_important=" + unum(h.clr_important));
+    const Bmp b = parse_bmp(d);
+    if (b.palette_count)
+        line(out, "  bmp palette count=" + unum(b.palette_count) + " fnv=" + fnv1a64_hex(b.palette));
+    if (b.off_bits != b.pixels_offset)
+        line(out, "  bmp off_bits_differs expected=" + unum(b.pixels_offset));
+    line(out, "  bmp pixels stride=" + unum(b.stride) + " size=" + unum(b.pixels.size())
+                  + " fnv=" + fnv1a64_hex(b.pixels));
+    const std::size_t end = b.pixels_offset + b.pixels.size();
+    if (end != d.size())
+        line(out, "  bmp trailing len=" + unum(d.size() - end) + " fnv=" + fnv1a64_hex(d.subspan(end)));
+}
+
+void decode_chunk(const RiffEvent& e, std::string& out)
+{
+    static const std::map<std::string, std::size_t> min_sizes = {
+        {"fmt ", 16}, {"avih", 56}, {"strh", 56}, {"strf", 40}};
+    const std::string id(e.id.begin(), e.id.end());
+    const ByteView b = e.body;
+    if (const auto it = min_sizes.find(id); it != min_sizes.end() && b.size() < it->second)
+        throw FormatError("chunk " + id + " shorter than " + unum(it->second));
+    if (id == "fmt ") {
+        line(out, "  wav format=" + unum(read_u16(b, 0)) + " channels=" + unum(read_u16(b, 2))
+                      + " rate=" + unum(read_u32(b, 4)) + " avg_bytes=" + unum(read_u32(b, 8))
+                      + " align=" + unum(read_u16(b, 12)) + " bits=" + unum(read_u16(b, 14))
+                      + " extra=" + unum(b.size() - 16));
+    } else if (id == "avih") {
+        static const char* const names[] = {"us_per_frame", "max_bytes_per_sec", "padding", "flags",
+                                            "total_frames", "initial_frames", "streams", "buffer",
+                                            "width", "height"};
+        std::string s = "  avih";
+        for (std::size_t i = 0; i < 10; ++i)
+            s += " "s + names[i] + "=" + unum(read_u32(b, 4 * i));
+        s += " reserved=" + unum(read_u32(b, 40)) + "," + unum(read_u32(b, 44)) + "," + unum(read_u32(b, 48)) + ","
+           + unum(read_u32(b, 52));
+        line(out, s);
+    } else if (id == "strh") {
+        static const char* const names[] = {"initial_frames", "scale", "rate", "start",
+                                            "length", "buffer", "quality", "sample_size"};
+        std::string s = "  strh type=" + dump_quote(slice(b, 0, 4)) + " handler=" + dump_quote(slice(b, 4, 4))
+                      + " flags=" + unum(read_u32(b, 8)) + " priority=" + unum(read_u16(b, 12))
+                      + " language=" + unum(read_u16(b, 14));
+        for (std::size_t i = 0; i < 8; ++i)
+            s += " "s + names[i] + "=" + unum(read_u32(b, 16 + 4 * i));
+        s += " frame=" + num(read_i16(b, 48)) + "," + num(read_i16(b, 50)) + "," + num(read_i16(b, 52)) + ","
+           + num(read_i16(b, 54));
+        line(out, s);
+    } else if (id == "strf") {
+        line(out, "  strf size=" + unum(read_u32(b, 0)) + " width=" + num(read_i32(b, 4))
+                      + " height=" + num(read_i32(b, 8)) + " planes=" + unum(read_u16(b, 12))
+                      + " bpp=" + unum(read_u16(b, 14)) + " compression=" + unum(read_u32(b, 16))
+                      + " image_size=" + unum(read_u32(b, 20)) + " ppm=" + num(read_i32(b, 24)) + ","
+                      + num(read_i32(b, 28)) + " clr_used=" + unum(read_u32(b, 32))
+                      + " clr_important=" + unum(read_u32(b, 36)));
+    } else if (id == "idx1") {
+        for (std::size_t i = 0; i < b.size() / 16; ++i)
+            line(out, "  idx1 " + unum(i) + " id=" + dump_quote(slice(b, 16 * i, 4))
+                          + " flags=" + unum(read_u32(b, 16 * i + 4)) + " offset=" + unum(read_u32(b, 16 * i + 8))
+                          + " size=" + unum(read_u32(b, 16 * i + 12)));
+        if (b.size() % 16)
+            line(out, "  idx1 trailing len=" + unum(b.size() % 16));
+    }
+}
+
+void dump_riff(ByteView d, std::string& out)
+{
+    const Riff r = parse_riff(d);
+    line(out, "  chunk depth=0 id=\"RIFF\" at=0 size=" + unum(r.riff_size) + " type=" + quote4(r.form));
+    if (r.size_beyond_file)
+        line(out, "  riff size_beyond_file by=" + unum(r.size_beyond_file));
+    for (const auto& e : r.events) {
+        const std::string depth = "depth=" + num(e.depth);
+        switch (e.kind) {
+        case RiffEvent::Kind::Short:
+            line(out, "  riff short " + depth + " at=" + unum(e.at) + " len=" + unum(e.size));
+            break;
+        case RiffEvent::Kind::Overrun:
+            line(out, "  riff overrun " + depth + " id=" + quote4(e.id) + " at=" + unum(e.at) + " size=" + unum(e.size)
+                          + " available=" + unum(e.available));
+            break;
+        case RiffEvent::Kind::List:
+            line(out, "  chunk " + depth + " id=" + quote4(e.id) + " at=" + unum(e.at) + " size=" + unum(e.size)
+                          + " type=" + quote4(e.list_type));
+            break;
+        case RiffEvent::Kind::Chunk:
+            line(out, "  chunk " + depth + " id=" + quote4(e.id) + " at=" + unum(e.at) + " size=" + unum(e.size)
+                          + " fnv=" + fnv1a64_hex(e.body));
+            decode_chunk(e, out);
+            break;
+        case RiffEvent::Kind::PadMissing:
+            line(out, "  riff pad_missing " + depth);
+            break;
+        }
+    }
+    if (!r.trailing.empty()) {
+        std::string s = "  riff trailing len=" + unum(r.trailing.size()) + " fnv=" + fnv1a64_hex(r.trailing);
+        if (std::all_of(r.trailing.begin(), r.trailing.end(), [&](std::uint8_t c) { return c == r.trailing[0]; }))
+            s += " fill=" + hex(r.trailing.first(1));
+        line(out, s);
+    }
+}
+
+std::vector<std::string> list_folder(const fs::path& root)
+{
+    std::vector<std::string> names;
+    for (const auto& e : fs::recursive_directory_iterator(root))
+        if (e.is_regular_file())
+            names.push_back(fs::relative(e.path(), root).generic_string());
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        const std::string ua = upper(a), ub = upper(b);
+        return ua != ub ? ua < ub : a < b;
+    });
+    return names;
+}
+
+} // namespace
+
+std::string dump_quote(ByteView text)
+{
+    std::string s = "\"";
+    for (std::uint8_t b : text) {
+        if (b == '\\') {
+            s += "\\\\";
+        } else if (b == '"') {
+            s += "\\\"";
+        } else if (b < 0x20 || b == 0x7F || !cp1250_defined(b)) {
+            static const char digits[] = "0123456789abcdef";
+            s += "\\x";
+            s.push_back(digits[b >> 4]);
+            s.push_back(digits[b & 15]);
+        } else {
+            s += cp1250_char(b);
+        }
+    }
+    s += '"';
+    return s;
+}
+
+void dump_file(const std::string& path, ByteView d, bool in_archive, std::string& out)
+{
+    const std::string name = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
+    const std::string kind = kind_of(name, d, in_archive);
+    line(out, "file " + dump_quote(view(path)) + " size=" + unum(d.size()) + " fnv=" + fnv1a64_hex(d) + " kind=" + kind);
+    std::vector<Member> members;
+    try {
+        if (kind == "archive")
+            members = dump_archive(path, d, out);
+        else if (kind == "riff")
+            dump_riff(d, out);
+        else if (kind == "bmp")
+            dump_bmp(d, out);
+        else if (kind == "exf")
+            dump_strings(d, out, exf_xor_key, ":E");
+        else if (kind == "strings")
+            dump_strings(d, out, 0, "/E/");
+        else if (kind == "lines")
+            dump_lines(d, out);
+        else if (kind == "text")
+            line(out, "  text " + dump_quote(d));
+        else if (kind == "bytes")
+            line(out, "  bytes " + hex(d));
+    } catch (const FormatError& e) {
+        line(out, "  error " + dump_quote(view(std::string(e.what()))));
+    }
+    for (const auto& m : members)
+        dump_file(m.path, m.data, true, out);
+}
+
+std::string dump_path(const std::string& path)
+{
+    std::string out = "pitagoras-dump " + num(dump_version) + "\n";
+    const fs::path p(path);
+    if (fs::is_directory(p)) {
+        for (const auto& rel : list_folder(p)) {
+            const Bytes data = read_file((p / rel).string());
+            dump_file(rel, ByteView(data.data(), data.size()), false, out);
+        }
+    } else {
+        const Bytes data = read_file(path);
+        dump_file(p.filename().string(), ByteView(data.data(), data.size()), false, out);
+    }
+    return out;
+}
+
+} // namespace pit

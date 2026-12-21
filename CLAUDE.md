@@ -10,6 +10,10 @@ Read first:
   evidence).
 - [docs/PLAN.md](docs/PLAN.md): decisions, findings, architecture, milestones, open questions.
 - [docs/re-notes.md](docs/re-notes.md): reverse-engineering notes with Ghidra addresses.
+- [docs/formats.md](docs/formats.md): file formats and the canonical dump.
+
+Every reader in `core/` has a Python twin in `tools/pitfmt.py`; change both together and keep
+`tools/check.sh` green (identical dumps, also on damaged input).
 
 ## Layout
 
@@ -22,6 +26,18 @@ Read first:
 - `work/`: Ghidra project, Wine prefix, traces, screenshots (git-ignored).
 
 ## Commands
+
+Every test layer in one command (build, unit tests, C++ vs Python dumps, damaged-input test):
+
+```bash
+tools/check.sh
+```
+
+Canonical dump of the original (`docs/formats.md`); keep dumps in `work/`, never commit them:
+
+```bash
+build/cli/pit-tool dump "Pitagoras 2000" > work/dump-cpp.txt
+```
 
 Build and test:
 

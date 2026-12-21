@@ -1,6 +1,6 @@
 # Pitagoras 2000 port: plan
 
-Status: M0 done, M1 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+Status: M1 done, M2 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
 records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
 files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
 **[unconfirmed]** everything else.
@@ -123,8 +123,8 @@ Each one ends with a comparison against the original, not just a build.
 
 | # | Milestone | Done when |
 |---|---|---|
-| M0 | **Ground work.** Repo skeleton (CMake, Qt 6, CI for the three platforms), `.gitignore` for data, Ghidra project and Wine prefix outside git, `tools/manifest.py`. Fix the start-up error 100 under Wine (file trace + Ghidra). `CLAUDE.md` pointing to the guidelines, this plan and the commands. | The original runs headless under Wine and a script takes a screenshot of its main window. |
-| M1 | **Formats.** Python reference readers and C++ readers for archives, XOR text, CP1250, BMP, AVI, all small `.DAT`/`.CFG` files; canonical dumps; `pit-tool dump`. Spec in `docs/formats.md`. | Python and C++ dumps are byte-identical over the whole folder; every file and every byte is explained. |
+| M0 ✔ | **Ground work.** Repo skeleton (CMake, Qt 6, CI for the three platforms), `.gitignore` for data, Ghidra project and Wine prefix outside git, `tools/manifest.py`. Fix the start-up error 100 under Wine (file trace + Ghidra). `CLAUDE.md` pointing to the guidelines, this plan and the commands. | The original runs headless under Wine and a script takes a screenshot of its main window. |
+| M1 ✔ | **Formats.** Python reference readers and C++ readers for archives, XOR text, CP1250, BMP, AVI, all small `.DAT`/`.CFG` files; canonical dumps; `pit-tool dump`. Spec in `docs/formats.md`. | Python and C++ dumps are byte-identical over the whole folder; every file and every byte is explained. |
 | M2 | **Markup.** Full grammar of `.EXF` and `PODR.DAT` from all content plus the parser in the EXE (Ghidra); document tree; self-test that parses every exercise and resolves every picture and sound reference. | Zero unknown commands across all banks; parse tree dumps reviewed. |
 | M3 | **Math layout and rendering.** Layout rules from the EXE's renderer (spacing, fraction bars, root signs, sizes, colours, line breaks, `\window`); Qt painter; viewer mode `pit-app --show <bank>/<exercise>`. | Selected exercises match the original's screenshots in layout (positions within a small tolerance; same line breaks). |
 | M4 | **Answer checking and scoring.** Evaluator and comparison rules traced to code; points, hint penalties, grades ("Ocena … niedostateczny" etc.), session timing. Table-driven tests from the original's behaviour. | Every answer rule has a test; a scripted run in the original and in the port scores the same answers identically. |

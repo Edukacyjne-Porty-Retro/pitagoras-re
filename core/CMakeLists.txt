@@ -3,5 +3,12 @@ configure_file(src/version.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/version.cpp @ONLY)
 
 add_library(pit_core STATIC
     ${CMAKE_CURRENT_BINARY_DIR}/version.cpp
+    src/archive.cpp
+    src/bmp.cpp
+    src/bytes.cpp
+    src/cp1250.cpp
+    src/dump.cpp
+    src/riff.cpp
+    src/strings.cpp
 )
-target_include_directories(pit_core PUBLIC include)
+target_include_directories(pit_core PUBLIC include PRIVATE src)

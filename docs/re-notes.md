@@ -60,9 +60,13 @@ Program zostanie zakończony."`, so the number is the Turbo Pascal run-time erro
   `FileRec` into the caller's and seeks to the entry; **if not found, it opens a loose file of that name
   instead**. A port should keep that fallback in mind (a loose file overrides nothing; it is used only
   for names missing from the archive). **[code]**
+- `ResFile_ReadString` (10c0:018e) reads one short string (u8 length, bytes);
+  `ResFile_ReadXorString` (10c0:00ea) does the same and XORs every text byte with 4. The XOR reader
+  is called from 15 places (1000:41ed…, 1020:1efa…, 10b8:06a1…); per the data, only for `.EXF`. **[code]**
 - `Bmp_LoadFromFile` (1088:0169) [NE 18]: reads the 14-byte `BITMAPFILEHEADER`, allocates
   `bfSize − 14`, reads the rest in 0x8000-byte chunks, builds the bitmap with `CreateDIBitmap`, and
-  returns width and height. **[code]**
+  returns width and height. It places the pixels after a colour table of 0 entries for 24 bpp and
+  2^bpp otherwise, ignoring `bfOffBits` and `biClrUsed` (code before `CreateDIBitmap`). **[code]**
 
 ## Wine: start-up error 100 is a Wine bug
 
