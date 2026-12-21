@@ -6,6 +6,9 @@
 #include "pit/cp1250.hpp"
 #include "pit/dump.hpp"
 #include "pit/markup.hpp"
+#include <cmath>
+#include "pit/mathlayout.hpp"
+#include "pit/picture.hpp"
 #include "pit/riff.hpp"
 #include "pit/strings.hpp"
 #include "pit/version.hpp"
@@ -13,6 +16,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -225,7 +229,82 @@ void test_markup()
     check(defs.size() == 1 && defs[0].pict == "a.bmp" && defs[0].lines.size() == 1, "glossary entries");
 }
 
+
+std::vector<std::string> layout(const std::string& line, int* height = nullptr)
+{
+    std::vector<pit::DrawOp> ops;
+    const int h = pit::layout_text_line(line, 0, 0, pit::FixedMetrics{}, {}, &ops);
+    if (height) *height = h;
+    std::vector<std::string> out;
+    for (const auto& op : ops) out.push_back(pit::describe(op));
+    return out;
+}
+
+void test_layout()
+{
+    // Expected values worked out by hand from docs/render.md with the fixed metrics
+    // (heights 16/14/19, widths 6/5/7).
+    check(pit::math_prepare("a+b") == "|a|+|b|", "math: operators get bars");
+    check(pit::math_prepare("\\frac{1}{2}") == "|\\frac{1|}{2|}|", "math: bar before } after a digit");
+    check(pit::math_prepare("U") == "|\xc8|", "math: capital U is a union sign");
+    check(pit::math_prepare("\\leftarrow").find("\xa4||ftarrow") != std::string::npos,
+          "math: \\le is replaced before \\leftarrow");
+
+    int h = 0;
+    auto ops = layout("ab", &h);
+    check(h == 20 && ops == std::vector<std::string>{"text base 0,3 \"a\"", "text base 6,3 \"b\""},
+          "layout: plain text line");
+
+    ops = layout("$x^2$", &h);
+    check(h == 20 && ops == std::vector<std::string>{"text base 0,7 \" \"", "text base 6,7 \"x\"",
+                                                     "text small 12,3 \"2\"", "text base 17,7 \" \""},
+          "layout: one-character exponent");
+
+    ops = layout("$\\frac{1}{2}$", &h);
+    check(h == 37 && ops == std::vector<std::string>{"text base 0,13 \" \"", "text base 6,3 \"1\"",
+                                                     "text base 12,3 \" \"", "text base 6,21 \"2\"",
+                                                     "text base 12,21 \" \"", "line 6,21,16,21",
+                                                     "text base 18,13 \" \""},
+          "layout: fraction");
+
+    const pit::MathBox b = pit::layout_math("\\sqrt{x}", 0, 0, pit::FixedMetrics{}, {}, nullptr);
+    check(b.width == 6 + 3 * 6 + (6 + 6) + 6 && b.height == 18 && b.up == 2, "layout: root box");
+}
+
 } // namespace
+
+void test_picture()
+{
+    // Arguments (docs/render.md#the-interpreter): an empty field takes the next one; with a '$'
+    // the text is cut there, its spaces removed and an 'a' appended.
+    check(pit::picture_field("\\draw 0.2,0.8,0.7,0.6", 3) == "0.7", "picture: third field");
+    check(pit::picture_field("\\draw 1,,3", 2) == "3", "picture: empty field reads the next");
+    check(pit::picture_field("\\text 1 ,2,$x$", 3) == "a", "picture: '$' cuts, 'a' appended");
+    check(std::abs(pit::picture_number("-s(3)") + std::sqrt(3.0)) < 1e-12, "picture: -s(3)");
+    check(pit::picture_number("2s(4)") == 4, "picture: 2s(4)");
+
+    const pit::FixedMetrics m;
+    std::vector<pit::DrawOp> ops;
+    check(pit::layout_picture({"\\window 1,1,9,9", "\\draw 0,0,1,1"}, 2, m, &ops) == 0 && ops.empty(),
+          "picture: two-line blocks are skipped");
+
+    // The square of the textbook's "Czworokat", worked out by hand: the window becomes
+    // left 10, right 420, height 130 (sx = 410/3, sy = 130); the nearest mapped y (v = 0.1) is 23
+    // below the line top, so the picture is drawn 23 higher and D lands on y = 2.
+    const std::vector<std::string> square = {
+        "\\window 3,1,63,9", "\\scale 0,0,3,1", "\\draw 0.2,0.8,0.8,0.8", "\\dotted",
+        "\\draw 0.2,0.8,0.8,0.2", "\\text 0.2,0.1,D"};
+    ops.clear();
+    const int advance = pit::layout_picture(square, 2, m, &ops);
+    std::vector<std::string> got;
+    for (const auto& op : ops) got.push_back(pit::describe(op));
+    check(advance == 124, "picture: page advance is the window height - 6");
+    check(got == std::vector<std::string>{"clip 10,-11,424,122", "line 37,93,119,93",
+                                          "dots 37,93,119,15", "text base 37,2 \"D\"", "clip none"},
+          "picture: square operations");
+    check(pit::layout_picture(square, 2, m, nullptr, pit::PictureAdvance::Lowest) == 108,
+          "picture: textbook advance is the lowest y + 17");
+}
 
 int main()
 {
@@ -236,6 +315,8 @@ int main()
     test_bmp();
     test_riff();
     test_markup();
+    test_layout();
+    test_picture();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

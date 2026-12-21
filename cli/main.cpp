@@ -2,12 +2,15 @@
 
 #include "pit/dump.hpp"
 #include "pit/markup.hpp"
+#include "pit/mathlayout.hpp"
+#include "pit/picture.hpp"
 #include "pit/version.hpp"
 
 #include <cstdio>
 #include <exception>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -19,6 +22,8 @@ void print_usage()
               "  dump <folder|file>   canonical dump of every file (docs/formats.md)\n"
               "  markup <folder>      parse trees of every exercise, textbook and glossary (docs/markup.md)\n"
               "  selftest <folder>    unknown commands and unresolved references in the markup\n"
+              "  layout <line>...     drawing operations of text lines with fixed metrics (docs/render.md)\n"
+              "  picture [--textbook] <line>...  one picture block at y=2 with fixed metrics\n"
               "  --version            print the port version\n"
               "  --help               show this help");
 }
@@ -48,6 +53,32 @@ int main(int argc, char** argv)
             const int rc = pit::markup_selftest(argv[2], report);
             std::fwrite(report.data(), 1, report.size(), stdout);
             return rc;
+        }
+        if (cmd == "layout" && argc >= 3) {
+            const pit::FixedMetrics metrics;
+            int y = 0;
+            for (int a = 2; a < argc; ++a) {
+                std::vector<pit::DrawOp> ops;
+                const int h = pit::layout_text_line(argv[a], 0, y, metrics, {}, &ops);
+                std::printf("line y=%d height=%d\n", y, h);
+                for (const auto& op : ops) std::printf("  %s\n", pit::describe(op).c_str());
+                y += h;
+            }
+            return 0;
+        }
+        if (cmd == "picture" && argc >= 3) {
+            const pit::FixedMetrics metrics;
+            std::vector<pit::DrawOp> ops;
+            std::vector<std::string> lines(argv + 2, argv + argc);
+            pit::PictureAdvance mode = pit::PictureAdvance::Window;
+            if (lines.front() == "--textbook") {
+                mode = pit::PictureAdvance::Lowest;
+                lines.erase(lines.begin());
+            }
+            const int advance = pit::layout_picture(lines, 2, metrics, &ops, mode);
+            std::printf("picture y=2 advance=%d\n", advance);
+            for (const auto& op : ops) std::printf("  %s\n", pit::describe(op).c_str());
+            return 0;
         }
         if (cmd == "--version") {
             std::printf("pit-tool %.*s\n", static_cast<int>(pit::port_version().size()), pit::port_version().data());

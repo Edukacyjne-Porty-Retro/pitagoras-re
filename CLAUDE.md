@@ -12,6 +12,7 @@ Read first:
 - [docs/re-notes.md](docs/re-notes.md): reverse-engineering notes with Ghidra addresses.
 - [docs/formats.md](docs/formats.md): file formats and the canonical dump.
 - [docs/markup.md](docs/markup.md): how the exercises, textbook and glossary are read.
+- [docs/render.md](docs/render.md): text page and maths layout.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -50,6 +51,26 @@ build/cli/pit-tool markup "Pitagoras 2000" > work/markup-cpp.txt
 build/cli/pit-tool selftest "Pitagoras 2000"
 ```
 
+Drawing operations of text lines (fixed metrics), and an exercise page rendered by the port:
+
+```bash
+build/cli/pit-tool layout 'Wzór: $\frac{1}{2}$'
+```
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-L3.RES/FU-PO-07.EXF#1' --png work/page.png
+```
+
+A textbook topic (by name or number), and one picture block as drawing operations:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-P.BNK/PODR.DAT#Czworokat' --png work/page.png
+```
+
+```bash
+build/cli/pit-tool picture --textbook '\window 3,1,63,9' '\scale 0,0,3,1' '\draw 0.2,0.8,0.8,0.8'
+```
+
 Build and test:
 
 ```bash
@@ -80,6 +101,9 @@ image once with `tools/wine/container.sh build`; needs rootless Podman):
 ```bash
 tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
 ```
+
+`--steps FILE` drives the UI afterwards (`click X Y`, `key K`, `type T`, `sleep N`, `shot FILE`).
+Choosing a student currently crashes under Wine (`docs/re-notes.md`).
 
 With a trace (filter it with `rg`, never read it whole):
 

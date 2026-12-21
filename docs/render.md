@@ -1,0 +1,297 @@
+# Rendering
+
+How Pitagoras 2000 lays out and draws its text pages and the `$…$` maths inside them, written down as
+rules for `core/src/mathlayout.cpp` (layout) and `app/` (painting). Evidence labels as in
+[PLAN.md](PLAN.md); Ghidra names in [re-notes.md](re-notes.md). Which lines are text and which are
+commands is in [markup.md](markup.md).
+
+All sizes are device pixels of the original's 640×480-era window, with y growing downwards. A
+**position** (x, y) is the top-left corner of a character cell, as `TextOut` uses it.
+
+## Fonts
+
+Created at start-up (`App_Startup`, 1000:63e0 onwards) with `CreateFont(height, width, …)`, so
+every size below is in pixels **[code]**:
+
+| Role | Face | Height × average width | Charset |
+|---|---|---|---|
+| text (*base*) | Arial CE | 16 × 6 | ANSI |
+| small (exponents, indices) | Arial CE | 14 × 5 | ANSI |
+| symbols | PitagorasSymbol | 19 × 7 | symbol |
+| other UI fonts | Arial CE 16 × 6 (plain, bold), Courier New 17 × 8 | | |
+
+PitagorasSymbol ships with the original as `PIT-SMB.TTF` **[data]**: a symbol-encoded TrueType font
+whose glyphs sit at U+F020–F0FF, so the byte *c* is the code point U+F000 + *c*. The port loads it from
+the user's folder. Arial CE is Arial with the Central European code page; the port asks for Arial
+and falls back to a metric-compatible face (Liberation Sans, Arimo). Text bytes are CP1250.
+
+Below, *h(f)* is the height of font *f* (the height `GetTextExtent` reports: 16, 14 and 19), and
+*w(f, c)* the advance width of byte *c* in font *f*.
+
+## Text lines
+
+`TextPage_Paint` (1030:4622) draws a page line by line from a current y, starting at the page's
+top **[code]**. For a text line ([line class](markup.md#line-classes) `text`):
+
+1. A `_` at the start of the line, and a `_` after a character that is not a letter, digit or `}`,
+   becomes a space.
+2. A line containing `\cr` is drawn empty (it still takes a line).
+3. **Measure.** *up* = 3 and *height* = *h*(base) + 4 = 20. Each `$…$` segment is laid out (below)
+   at the line's position; *up* = max(*up*, segment *U*), *height* = max(*height*, segment *H*).
+4. **Draw** at y + *up*: from the left margin, every character outside `$…$` is drawn on its own in
+   the base font at the current x, then x advances by its width; each `$…$` segment is laid out and
+   drawn at the current x, then x advances by its *W*.
+5. The next line starts at y + *height*.
+
+So plain lines are 20 px apart, and a line with a fraction grows above and below **[code]**. There
+is no line wrapping: the authors broke lines by hand **[data]**. A `$` without its partner stops
+the original with a message box **[code]**; the content has none **[data]**.
+
+Other line classes and their effect on y **[code]**:
+
+| Line | Effect |
+|---|---|
+| `[NX]` | y += 10, a 1 px rule across the page (text pages; not in help), y += 10. |
+| `.play` | Becomes an entry in the sound list ("komentarz N"); the line and an empty line after it take no height (y −= 14 each). |
+| `.textcolor r,g,b` | Text colour for the rest of the page; takes no height. |
+| `.ex code` | Sent to the parent window; takes no height. |
+| picture lines | Collected for the picture pane, or with `\inside` drawn in place ([pictures](#pictures)). |
+
+## Maths
+
+A `$…$` segment goes through a **preparation** pass once (`Math_Draw` 1078:0617 and
+`Math_Measure` 1078:0ab1 do the same steps), then **box layout**, which calls itself for fractions,
+roots and groups (`Math_Box` 1078:0fb8) **[code]**.
+
+### Preparation
+
+Applied in this order to the segment's bytes **[code]**:
+
+1. Inside `\text{…}` (anything after `xt{` up to the next `}`), spaces become a *text space* (byte F2).
+2. `_` becomes a *subscript* marker (byte C7), except after `rt` (so `\sqrt_3` keeps it).
+3. Each `\ ` (backslash, space) becomes a *spacer* (byte DE, then a space).
+4. All spaces are deleted, then all `|` are deleted.
+5. The substitution table (1130:21f4, 40 entries of `string[11]` name, `string[10]` replacement) is
+   applied entry by entry, in table order, each replacing every occurrence. Replacements use symbol
+   codes (below) and `|`, which acts as a space from now on:
+
+   | Name | Becomes | Name | Becomes |
+   |---|---|---|---|
+   | `\ldots` | `...` | `\cdot` | `|·|` |
+   | `\Circle` | `|°|` | `\geq`, `\ge` | `|≥|` (B5) |
+   | `\leq`, `\le` | `|≤|` (A4) | `\pi` | π (EB) |
+   | `U` | ∪ (C8) | `\bigl(` | big left parenthesis (FA) |
+   | `\infty` | `|∞|` (A5) | `\Delta`, `\delta` | Δ (D2) |
+   | `\quad` | five spaces | `\cap` | ∩ (F7) |
+   | `\rightarrow` | → (AE) | `\leftarrow` | ← (AC) |
+   | `\gamma` | γ (F9) | `\atp`, `\btm` | cancel marks (`\` 91, `\` 92) |
+   | `\alpha`, `\Alpha` | α (DD) | `\int` | integral (C1) |
+   | `\in` | ∈ (CE) | `\{`, `\}` | braces (D7, D8) |
+   | spacer (DE) | `|` | `\vec` | `\V` |
+   | `\neq` | `|≠|` (F4) | `\cup` | `U|` |
+   | `\beta` | β (CC) | `\setminus` | `\` (F1) |
+   | `\Omega` | Ω (F0) | `\Sigma` | Σ (EF) |
+   | `\vln` | vertical line (E3) | `\not` | `,|nie jest` |
+   | `f'` | `f '` | | |
+
+   Consequences **[code]**: every capital `U` in maths is a union sign, while `\cup` ends up a plain
+   `U`; `\delta` draws Δ; `\le` is replaced before `\leftarrow`, so `\leftarrow` draws `≤ftarrow`;
+   the later duplicates (`\alpha`, `\Alpha`, `\ `) never match. `\quad` and `\not` bring back spaces.
+6. A `|` is inserted before every `\` or `}` that follows one of
+   `( ) * + , - . / 0–9 < = > A B C M N T X Y Z m {` or the codes A4 A5 B5 C6 C8 EB.
+7. A `|` is added at both ends.
+8. `{}` becomes `{|}` and `}}` becomes `}|}`.
+9. Each of `* + - / < = >` and the codes A4 (≤) and B5 (≥) gets a `|` on both sides.
+10. `{\` becomes `{|\` and `}\` becomes `}|\`.
+
+If the segment contains `\atp`, its *U* and *H* grow by 25 after layout.
+
+### Boxes
+
+Laying out a string at position (x, y) with a *base* and a *small* font yields its width *W*, its
+height *H*, and *U*, how far it reaches above y **[code]**. *U* starts at 0 and *H* at *h*(base).
+Before the characters are read, a box rewrites its own string:
+
+- `\bigr)` becomes the big right parenthesis (FB), deleting a `|` just before it;
+- `\text{…}` loses the command and its braces, keeping the content;
+- `\frac` → fraction, `\fraq` → fraction without a bar, `\sqrt` → three spaces and a root;
+- with `\atp` in it, every `||` becomes `|`;
+- a string ending in `(`, `^` or `}` gets a trailing space.
+
+Then each character in turn, x moving right. *r* is the current raise (0 except for a one-character
+exponent or index) and *s* the symbol-font raise of the previous character (2 or 0):
+
+| Construct | Layout |
+|---|---|
+| plain character | Drawn at (x, y − r) in the base font; x += its width. `|` and the text space draw a space; `–` (CP1250 96) draws `|`. |
+| symbol code | Drawn in PitagorasSymbol at (x, y − r − 2), after the mapping below; x += its width there. |
+| `·` or `*` before a `|` | A filled 2 × 2 square with its top-left corner at (x, y − r + 7); x += the width of the character. |
+| `^c` | `c` in the small font with r = ⌊h(small)/2⌋ − 3. H ≥ 20, U ≥ 7. |
+| `_c` | `c` in the small font with r = −⌊h(small)/2⌋ − 2. H ≥ 26, U ≥ 7. |
+| `^{g}` | H ≥ 20, H ≥ 15, U ≥ 7, x += 5. *g* is laid out with the small font as both fonts, at (x, y − r − s + 12 − (H_g − U_g)). U becomes U_g if that is larger; otherwise, for the first such exponent in the box, U += U_g. H ≥ H_g + 3. x += W_g. |
+| `_{g}` | H ≥ 26, H ≥ 15, U ≥ 7, x += 2. *g*, with its `|` removed, is laid out with the small font at (x, y − r − s + 5). U ≥ U_g, H ≥ H_g + 3, x += W_g. |
+| `\frac{a}{b}` | *a* and *b* (`|` if empty) are measured. Let t = H_a + H_b − h(base) + 5; if t is larger than the previous fraction's t in this box (initially 0), H += t and U += H_a − 3. The wider of the two sets the width *M*; the other is centred, shifted right by ⌊(M − its width)/2⌋. *a* goes at y + 6 + U_a − H_a, *b* at y + 8 + U_b, with no raise. With a bar: if M < 5, M += 3; a 1 px line from (x, y + 8) to (x + M − 2, y + 8), end excluded. x += M. |
+| `\fraq{a}{b}` | As `\frac`, without the bar (determinants and matrices). |
+| `\sqrt{g}`, `\sqrt_n{g}` | Index n is `2` unless given (one character). *g* is measured. A 1 px polyline: (x−12, y+H_g−r−U_g−8), (x−8, same), (x−5, y+H_g−r−U_g−1), (x−2, y−r−U_g), (x+W_g+2, y−r−U_g), (x+W_g+2, y−r−U_g+4). An index other than `2` goes in the small font at (x−20, y+H_g−r−U_g−20). *g* is drawn at (x, y). If H < H_g + 2: H = H_g + 2 and U = U_g + 2. x += W_g + 6. The three spaces before the root give it room. |
+| `\vec{g}` | x advances over the characters of *g* (base font). A 1 px arrow at y − r − 2 from the old x to the new, with a head to (x−3, y−r−5) and (x−4, y−r+1). *g* without `|` is drawn at (old x, y − r). H ≥ 25, U ≥ 6. |
+| `\atp{n}` | A cancel mark over the character before it: let *k* be how many characters back the last character other than space and `|` is, plus one; *x′* = x − 5k + 4. Symbol AF at (x′, y − r − 19 − e), *n* in the base font at (x′, y − r − 29 − e), where *e* = 12 if the cancelled thing is a root group (`\S…{…}`), else 0. x does not move. |
+| `\btm{n}` | The same below: symbol AD at (x′, y − r + 15), *n* at (x′, y − r + 29). H ≥ 50. x does not move. |
+| `\bigl(` (FA) | Symbol E6 at (x, y−r−7) and E8 at (x, y−r+6). H ≥ 25, U ≥ 12. x += width of FA. |
+| `\bigr)` (FB) | Symbol F6 at (x, y−r−7) and F8 at (x, y−r+6). x += 2 + width of FB. H ≥ h(symbol) + 6, U ≥ 4. |
+| `\int` (C1) | Symbol F3 at (x+3, y−r−7) and F5 at (x−2, y−r+6). H ≥ 35, U ≥ 18. x += width of C1. |
+| `\vln` (E3) | A 1 px vertical line from (x+3, y−r) to (x+3, y−r+18). x += width of E3 in the base font. |
+
+"H ≥ n" means H = max(H, n). The raise *r* is 0 except for the one character right after `^` or
+`_`, which may also be one of the special characters in the table.
+
+Symbol codes are the bytes A4 A5 AC AE B5 C5 C6 C8 CC CE D2 D7 D8 DD EB EF F0 F4 F7 F9. Before
+drawing, some move to the font's Greek letters: F0→W (Ω), EF→S (Σ), F4→B9 (≠), F7→C7 (∩), B5→B3 (≥),
+A4→A3 (≤), CC→b (β), C5→a, DD→a (α), D7→{, D8→}, D2→D (Δ), EB→p (π), F9→g (γ) **[code]**. The text
+space F2 draws a space and F1 draws `\` in the base font.
+
+Six commands in the content match nothing: `\circ`, `\,`, `\cos`, `\sin`, `\.` and `\8`. They are
+drawn as their characters, backslash included **[code]**.
+
+The answer window uses the same layout with one more mode (letters for multiple choice, `T`/`N`
+drawn as yes/no bitmaps). That belongs to M4.
+
+## Pictures
+
+### The block
+
+On a text page, a picture is a run of consecutive lines that start with `\`, ended by the first line
+that does not, or that contains `\los` (`\lose`) **[code TextPage_Paint 1030:50c1–51bf, string
+1030:45be]**. The markup reader marks them as `picture` lines after an `inside` line
+(`docs/markup.md`). A block of one or two lines is skipped; only longer blocks are drawn
+**[code 1030:51d8]**.
+
+The page draws a block in two passes **[code 1030:51e2–5379]**:
+
+1. A flag (DS:3a9e) is set that moves every `\window` to the page's left edge (below).
+2. A measuring twin of the interpreter (1068:823c) runs on a scratch DC. It maps the same points
+   and returns *d*, the smallest |Y − *y*| over every y it maps, where *y* is the page's current
+   line top (20000 if it maps none) **[code 1068:74dd, 1068:7133]**. That the twin maps exactly the
+   points the interpreter maps is **[unconfirmed]**.
+3. `Picture_Draw` (1068:1572) runs with the line top *y* − *d*, so the picture's topmost mapped
+   point lands on the current line.
+4. The clip region is reset, and the page moves down by *h* − 6, where *h* is the largest window
+   height of the block (DS:3a9c, below; 16-bit arithmetic, so a block without `\window` moves the
+   page up by 6). When the page object's byte +0x8d is set, it moves by |maxY − *y*| + 17
+   instead, where maxY is the largest mapped y (or the window bottom once axes are drawn). The
+   help window's constructor (1030:5dc3) sets that byte from its flag argument, which is also what
+   titles the window "Podręcznik": so the textbook uses the second rule, the hints ("Wskazówki") and
+   solutions ("Rozwiązanie zadania") the first **[code 1030:5dc3, 1030:52fe–5341]**.
+
+The page draws with the base font (Arial CE 16×6) selected, black text colour and a transparent
+background **[code 1030:4674–46f2]**.
+
+### The interpreter
+
+`Picture_Draw` starts with the scale (1, 1), the text colour black, two 1-pixel black pens (solid
+and dotted, `PS_DOT`) and the solid style chosen **[code 1068:1583–1625]**. For each line it removes
+the trailing spaces, selects the stock black pen, and then tries, in this order, each keyword as a
+substring (`\COLOR` and `\TEXTCOLOR` after upper-casing the line); the first that is found decides:
+`\window`, `\COLOR`, `\TEXTCOLOR`, `\scale`, `\linefn`, `\text`, `\point`, `\dotted`, `\solid`,
+`\draw`. Then, independently of that, `\axis` is tried; then, again independently, the first of
+`\segment`, `\squarefn`, `\cos`, `\ctg`, `\ftrln`, `\twofn2`, `\tg`, `\sin`, `\powerln`, `\logln`,
+`\cube`, `\cubeoversqr`, `\poly4`, `\poly6`, `\cls`, `\sqrbsqrt`, `\sqroversqr`, `\ellipse`
+**[code 1068:1572–70e8]**. Other lines do nothing.
+
+**Arguments [code 1068:00a2, 1068:02d5].** Argument *n* is the *n*-th comma-separated field of the
+text after the line's first space. When the line has a `$`, the text is first cut at the `$`, its
+spaces are removed and an `a` is appended. Fields are read as numbers by a parser shared with the
+answer checker (1080:0904); it is traced in M4. Until then the port reads decimals and `s(x)` as
+√x, with an optional factor before it (`-s(3)`, `2s(3)`) **[unconfirmed]**. Integer arguments
+(`\window`, colours) are the same fields as integers. Every pixel coordinate is rounded half to
+even (`FISTP` in the default mode) **[code 1128:11d8]**.
+
+**`\window x1,y1,x2,y2`.** Left = 7·x1, right = 7·x2, top = *y* + round(7·y1·75/30),
+bottom = *y* + round(7·y2·75/30); if the line contains `n` (after its first `n` is removed), top and
+bottom are *y* + 7·y1 and *y* + 7·y2 instead. On a text page (flag DS:3a9e) the window then
+becomes: bottom = *y* + (bottom − top), right = right − left, left = 10, top = *y* + 10, which
+shrinks it by 10 pixels in each direction. The largest right edge is recorded as the picture's
+width. Then sx = |(right − left)/rx| and sy = |(bottom − top)/ry| with the ranges rx, ry of the
+current scale (1 before any `\scale`). The clip region becomes the rectangle (left, top) to
+(right + 4, bottom + 3). DS:3a9c keeps the largest |bottom − top| **[code 1068:16b4–1a40]**.
+
+**`\scale a,b,c,d`.** rx = |a| + |c|, ry = |b| + |d|; sx and sy are recomputed with the current
+window. The point (u, v) maps to X = round(left + |u − a|·sx), Y = round(top + |v − b|·sy)
+**[code 1068:1be1–1e19, 1068:0bff, 1068:07b4]**. So (a, b) is the top-left corner, *v* grows
+downwards when b < d, and values beyond a or b are mirrored.
+
+**Axis mapping (`\linefn`, the axes) [code 1068:08c7, 1068:0438].** X' starts as the same
+|u − a| formula, but is linear outside the range: if a < 0, then X' = left − (a − u)·sx for u < a
+and X' = right + (u − b)·sx for u > c (the original uses *b* there, not *c*); if a > 0, then
+X' = left − (u − a)·sx for u > a and X' = right + (c − u)·sx for u < c. Y' = top + |v − d|·sy,
+with: if d < 0, Y' = top − (d − v)·sy for v < d and bottom + (v − b)·sy for v > b; if d > 0,
+Y' = top − (v − d)·sy for v > d and bottom + (b − v)·sy for v < b. So *d* is at the top and the
+usual mathematical orientation (y up) comes from b < 0 < d.
+
+**`\COLOR r,g,b`** recreates both pens in that colour, but every `\draw`, `\linefn` and `\ellipse`
+recreates them in black, and each line starts with the stock black pen, so the colour reaches no
+drawing **[code 1068:1a43–1b3b, 2512–2566]**. **`\TEXTCOLOR r,g,b`** sets the text colour
+**[code 1068:1b3e–1bde]**. **`\dotted`** and **`\solid`** choose the pen for later lines.
+
+**`\draw u1,v1,u2,v2`:** MoveTo(X(u1), Y(v1)), LineTo(X(u2), Y(v2)) with the chosen pen, black
+**[code 1068:24ee–2673]**. The dotted pen is `PS_DOT`; its pattern (on screen, under Windows 9x)
+is **[unconfirmed]**; the port uses 3 pixels on, 3 off.
+
+**`\point u,v`:** a filled black ellipse in the box (X − 2, Y − 2) to (X + 2, Y + 2)
+**[code 1068:23a1–2495]**.
+
+**`\text u,v,s`:** *s* is the line after its second comma. Without `$` and `\` it is drawn with
+TextOut at (X(u), Y(v)) in the text colour with a transparent background. Otherwise its first `$`
+is removed, then every other `$`, and it is laid out as maths with its box top at (X, Y): measured,
+then drawn at Y + U. The interpreter passes the page font as both the base and the script font, so
+exponents in pictures are not smaller **[code 1068:20f6–239e]**.
+
+**`\linefn a,b,c`** draws the axes (below), then, if b ≠ 0, the line a·x + b·y + c = 0 from
+x = a′ to x = c′ (the `\scale` values a and c), in axis mapping, with the chosen pen, black
+**[code 1068:1e1c–20f3]**.
+
+**Axes [code 1068:0ccf]:** they stop the y extent tracking, record the window bottom as the
+picture's height, and draw with the black pen: the y axis from (X′(0), top) to (X′(0), bottom); the
+x axis from (left, Y′(0)) to (right, Y′(0)); arrow heads from (X′(0), top) to (X′(0) ± 4, top + 5)
+and from (right, Y′(0)) to (right − 5, Y′(0) ± 4); the label `1` in the small font (Arial CE 14×5)
+at (X′(1) − 3, Y′(0) + 2), transparent. If sx > 3, x ticks from (X′(v), Y′(0) − 2) to
+(X′(v), Y′(0) + 2) for v = min(a, c), +1, … while v < max(a, c); if sy > 3, y ticks from
+(X′(0) − 2, Y′(v)) to (X′(0) + 2, Y′(v)) for v = min(b, d) + 1, +1, … while v < max(b, d) + 1.
+The tick values are converted to text but not drawn.
+
+**`\axis`** draws a number line with the stock black pen: (left, Y(0)) to (right, Y(0)); `0` at
+(X(0) − 3, Y(0) + 2) and `1` at (X(1) − 3, Y(0) + 2) in the page font; ticks from (X, Y(0) − 3) to
+(X, Y(0) + 3) at u = 0 and u = 1 **[code 1068:2678–2818]**.
+
+**`\segment [a,b)`:** `[` / `]` mark closed ends; one of each bracket is removed before the
+arguments are read. A rectangle (X(a), Y(0) − 20) to (X(b), Y(0)) with the black pen and a black
+`HS_BDIAGONAL` hatch, then at each end a circle in the box (X − 3, Y(0) − 3) to (X + 3, Y(0) + 3),
+filled black if closed and white if open **[code 1068:281d–2b45]**.
+
+**`\ellipse cx,cy,rx,ry[,a1,a2]`** (angles in degrees; with fewer than four commas, or both 0,
+a1 = 0 and a2 = 360). If a2 < a1 the end is 2·a1 + a2, else a2 **[code: `FMUL 2.0`]**. The point
+at angle t is P(t) = (X(cx + rx·sin(t°)), Y(cy + ry·cos(t°))), with sin and cos told apart by the
+runtime's zero test **[code 1128:126d]**. With the solid pen: t = round(a1); repeat t += 1, then
+LineTo(P(t + 90)) (MoveTo the first time) while t < round(end). With the dotted pen: the same
+walk, but each step plots one pixel SetPixel(P(t − 90)) in the text colour, and every fifth step
+instead jumps t by 3 more without plotting **[code 1068:6902–70e8]**. The solid and dotted arcs of
+the same angles are therefore half a turn apart.
+
+**`\cls`** does nothing. The function plots (`\squarefn` … `\sqroversqr`, 489 lines in the data)
+are not traced yet; the port draws nothing for them.
+
+### Consequences to check against the original
+
+- The picture is placed by the mapped point nearest to the line top, not by the window. For a
+  number line (`\axis` with `\scale -5,-5,5,5`) that point is the axis itself, so the axis lies on
+  the line top and the 20-pixel `\segment` hatch covers the text line above it (textbook
+  "Nierownosci"). The port draws it so; it should be checked against the original
+  **[unconfirmed]**.
+- Axes are not mapped points either, so the tip of a y axis can touch the line above.
+
+### Observations
+
+Screenshots of the Demo 3.0 (user-supplied, downscaled; not the installed version) **[obs]**: the
+textbook page "Czworokąty" shows the square of its first picture with D, C on top and A, B below
+(labels at v = 0.8 at the bottom, as the mapping says), a dotted diagonal, blue labels and black
+lines (`\textcolor 0,0,255` reaches the labels only, as the code says), at the left of the page
+with the text continuing just below.

@@ -86,12 +86,65 @@ Rules written up in [markup.md](markup.md).
 - RTL string helpers in 1128: `RTL_Pos` 176e, `RTL_Delete` 186b, `RTL_Insert` 180c, `RTL_ValInt` 2052.
   With the `__stdcall16far` prototype Ghidra shows their arguments in reverse order.
 
+## Maths renderer [Ghidra 1078]
+
+Rules written up in [render.md](render.md).
+
+- `Math_Draw` (1078:0617) and `Math_Measure` (1078:0ab1): the preparation pass of a `$…$` segment,
+  then `Math_Box`. `Math_Measure` also sets the text colour and adds 25 to both heights when the
+  segment has `\atp`. Their strings and character sets: 1078:05e4–0616 and 1078:0a7b–0ab0 (same set).
+- `Math_TextSpaces` (1078:002b): spaces after `xt{` become F2 up to the next `}`.
+- `Math_Box` (1078:0fb8): recursive layout, arguments (mode, &U, draw, &H, &W, &small font,
+  &base font, y, x, string, dc). Box rewrites at 1078:0f5b–0f97; symbol set at 1078:0f98.
+- Glyph strings for `TextOut` in DS: 258c `A` (height probe), 258e AF, 2590 AD, 2592 `yes_b`,
+  2598 `no_b`, 259d E6, 259f E8, 25a1 F3, 25a3 F5, 25a5 F6, 25a7 F8.
+- Fonts: `App_Startup` 1000:63e0–6480 creates them; handles in DS 4238 (base), 4236 (small),
+  4234 (PitagorasSymbol). `TextPage_Paint` passes 4236/4238 to the maths.
+- `GDI` calls in Ghidra's output show their arguments reversed (Pascal order): `TEXTOUT(seg, count,
+  str, strseg, y, x)`, `MOVETO(seg, y, x)`, `RECTANGLE(seg, bottom, right, top, left)`.
+
+
+## Picture interpreter [Ghidra 1068]
+
+Rules in `docs/render.md#pictures`; addresses here.
+
+- `Picture_Draw` 1068:1572 (dc, lines, font, y, var maxRight, var maxY): keyword chains at
+  16b4 (`\window`) … 24ee (`\draw`), then 2678 (`\axis`), then 281d (`\segment`) … 6902
+  (`\ellipse`); strings at 1068:144f–1565. Frame: left/top/right/bottom at BP-0x70/-0x72/-0x74/-0x76,
+  sx BP-0x24, sy BP-0x2a, x and y ranges BP-0x68/-0x6e, the `\scale` values at BP-0xa6/-0xb8/-0xb2/-0xac
+  (and -0xf4/-0xfa for the plain mapping), text colour BP-0x2c/-0x2e/-0x30, pen style BP-0x23d
+  (DS:1f24 solid, DS:1f25 dotted).
+- `Picture_Measure` 1068:823c: the same interpreter without drawing; its y mappings (74dd, 7133)
+  keep min |Y − y| in the caller's BP-0x118 (starts at 20000).
+- `PicArg_Real` 00a2, `PicArg_Int` 02d5 (number parser 1080:0904, shared with answers);
+  `Pic_MapX` 0bff, `Pic_MapY` 07b4, `Pic_AxisMapX` 08c7, `Pic_AxisMapY` 0438, `Pic_DrawAxes` 0ccf.
+- Runtime: `RTL_Round` 1128:11d8 (FISTP, default rounding), `RTL_Sin` 121d and `RTL_Cos` 1221
+  (one kernel 126d, CL = 0 or 2; zero gives 1 only for CL = 2).
+- Constants: 1068:0cc7 = 3.0 (tick threshold), 0ccb = 1.0, 14d4 = π (extended), 14f2 = 2.0,
+  14f6 = 3.0, 156e = 180.0; DS:1f26 "1", DS:1f28 "0", DS:1f2a "1".
+- Callers: `TextPage_Paint` 1030:526f / 52f9 (block handling 1030:50c1–5379, flag DS:3a9e,
+  heights DS:3a9c), plus 1030:a3ed and 1030:bc8d (not looked at yet).
+- `HelpWindow_Init` 1030:5dc3: the hint / solution / textbook window ("Wskazówki",
+  "Rozwiązanie zadania", "Podręcznik"); its flag argument sets the text page's byte +0x8d.
 ## Settings files
 
 - `PIT.CFG`: read at 1000:30a6, written at 1000:4ac9, eight fields (globals 1130:4142, 4104, 4105,
   3cdc, 2e66 (2 bytes), 3414, 33fc, 341a).
 - `PIT.WTS`: 10c8:000a opens it with record size 1 and reads one byte; only success matters.
 - `ZK.DAT`: 1008:0048 reads 11 bytes into a dialog object at +0x0e; also used at 1010:00c6, 1010:0dd3.
+
+## Wine: crash after choosing a student **[obs]**
+
+Under the container's Wine 10.0, confirming the student dialog (preset `Uczeń` or a new name)
+crashes the original with a page fault at 02ef:2593, which is 1000:2593 in
+`MainWnd_OnStudentLoaded` (the name is a guess). It runs on the message 0x464 that 1028:1617 sends
+after it has read the student's files. The faulting pointer and three earlier faults that Wine
+ignored inside window callbacks (03e7:047d, 03e7:08e7, 034f:2ddb) all use selector 046f. Wine
+first gave that selector to the wait cursor (`LoadCursor` at start-up) and later reused it for the
+short-lived code-to-data aliases that object-instance thunks create (`AllocCStoDSAlias`, then
+freed). So the program holds far pointers through a selector that Wine freed and reused. Not
+solved; this blocks screens of exercises under Wine. Steps for reproducing it:
+`tools/wine/run.sh --steps` with `click 421 475`.
 
 ## Wine: start-up error 100 is a Wine bug
 

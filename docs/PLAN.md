@@ -1,6 +1,6 @@
 # Pitagoras 2000 port: plan
 
-Status: M2 done, M3 next (2026-12-21). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
+Status: M2 done, M3 in progress (2026-12-21): maths, text and picture layout done ([render.md](render.md)), except the function plots (`\squarefn` … `\sqroversqr`, 489 lines) and the number parser shared with M4; the pixel comparison with the original waits for a running original (Wine crash after choosing a student; a Windows VM otherwise). Process rules come from [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); this file
 records the decisions, findings and milestones for this title. Evidence labels: **[data]** decoded from the
 files, **[code]** traced in the EXE (with address), **[obs]** observed in the running original,
 **[unconfirmed]** everything else.

@@ -9,6 +9,8 @@ add_library(pit_core STATIC
     src/cp1250.cpp
     src/dump.cpp
     src/markup.cpp
+    src/mathlayout.cpp
+    src/picture.cpp
     src/riff.cpp
     src/strings.cpp
 )

@@ -328,6 +328,19 @@ Lines records(ByteView data, std::uint8_t key)
 } // namespace
 
 // --- public -------------------------------------------------------------------------------------
+Lines member_records(const std::string& folder, const std::string& archive, const std::string& member)
+{
+    const Folder f = load_members(folder);
+    for (const auto& m : f.members) {
+        if (upper_ascii(m.archive) != upper_ascii(archive) || upper_ascii(m.name) != upper_ascii(member))
+            continue;
+        const Line up = upper_ascii(m.name);
+        const bool exf = up.size() >= 4 && up.compare(up.size() - 4, 4, ".EXF") == 0;
+        return records(m.data, exf ? exf_xor_key : 0);
+    }
+    throw FormatError("no member " + archive + "/" + member);
+}
+
 
 const char* class_name(LineClass c)
 {

@@ -69,6 +69,10 @@ struct ExerciseFile {
 // Throws FormatError when the file has no header.
 ExerciseFile parse_exf(const Lines& records);
 
+// The records of one member of an archive in the data folder, names compared case-insensitively
+// ("PIT-L1.RES", "1PLA1.EXF"). .EXF members are decoded with their XOR key. Throws FormatError.
+Lines member_records(const std::string& folder, const std::string& archive, const std::string& member);
+
 // --- textbook and glossary ----------------------------------------------------------------------
 
 using Topic = std::pair<Line, Lines>;  // name, lines
