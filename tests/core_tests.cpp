@@ -12,6 +12,7 @@
 #include "pit/mathlayout.hpp"
 #include "pit/picture.hpp"
 #include "pit/riff.hpp"
+#include "pit/scoring.hpp"
 #include "pit/strings.hpp"
 #include "pit/version.hpp"
 
@@ -417,6 +418,46 @@ void test_answers()
     check(!pit::equal_as_functions("5", "5"), "answer: no variable, no function test");
 }
 
+void test_scoring()
+{
+    using pit::ExerciseEnd;
+    using pit::WrongOutcome;
+    // \points 3, /W/ 2; \points 4, /W/ 0
+    pit::ExerciseScore s({3, 4}, {2, 0}, false);
+    check(s.total() == 7 && s.obtainable(0) == 3 && s.next_open() == 0, "score starts at \\points");
+    s.hint_shown(0, 2);
+    check(s.obtainable(0) == 1, "hint lowers the points by \\lose");
+    s.hint_shown(0, 5);
+    check(s.obtainable(0) == 0 && !s.done(0), "hint never goes below 0");
+    check(s.wrong(0) == WrongOutcome::Closed && s.done(0), "wrong with nothing left closes");
+    check(s.next_open() == 1, "next open question from the start");
+    check(s.wrong(1) == WrongOutcome::TryAgain && s.obtainable(1) == 4, "/W/ 0: unlimited tries");
+    s.correct(1);
+    check(s.next_open() == -1, "all done");
+    check(s.earned(ExerciseEnd::AllCorrectLast) == 4 && s.percent(ExerciseEnd::AllCorrectLast) == 57,
+          "score: 4 of 7 is 57%");
+    check(s.earned(ExerciseEnd::Failed) == 0, "niedostateczny scores 0");
+
+    pit::ExerciseScore w({5}, {2}, false);
+    check(w.wrong(0) == WrongOutcome::TryAgain && w.obtainable(0) == 3, "wrong: minus /W/");
+    check(w.wrong(0) == WrongOutcome::TryAgain && w.obtainable(0) == 1, "wrong again");
+    check(w.wrong(0) == WrongOutcome::Closed && w.obtainable(0) == 0, "wrong: 1 - 2 < 1 closes");
+
+    pit::ExerciseScore g({2, 2}, {0, 0}, true);
+    g.correct(0);
+    check(g.earned(ExerciseEnd::Other) == 0, "\\globalexit: leaving early scores 0");
+    pit::ExerciseScore n({2, 2}, {0, 0}, false);
+    n.correct(0);
+    check(n.earned(ExerciseEnd::Other) == 2 && n.percent(ExerciseEnd::Other) == 50,
+          "without \\globalexit leaving keeps the done questions");
+
+    check(pit::x87_percent(23, 40) == 58, "57.5 computed exactly rounds to even 58");
+    check(pit::x87_percent(1, 8) == 12 && pit::x87_percent(3, 8) == 38, "ties to even");
+    check(pit::x87_percent(59, 200) == 29, "8087 quotient rounding: 29.4999...");
+    check(pit::x87_percent(0, 0) == 0 && pit::x87_percent(7, 7) == 100, "percent edges");
+    check(pit::markup_byte("300") == 44 && pit::markup_byte("x") == 0, "markup numbers kept in a byte");
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -429,6 +470,7 @@ int main()
     test_layout();
     test_picture();
     test_answers();
+    test_scoring();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

@@ -63,7 +63,7 @@ Each question works on a **window**: the lines up to the first one containing `\
 |---|---|
 | Title | First line with `[TL]`: minus 7 characters, at most 75. |
 | `\points` | Required (error and quit otherwise). Minus 7 characters, spaces removed, `Val`. |
-| `/W/` | Optional. Minus 4 characters, spaces removed, `Val`; 0 when absent. |
+| `/W/` | Optional. Minus 4 characters, spaces removed, `Val`; 0 when absent. The points a wrong answer costs ([answers.md](answers.md#points-and-score)); the dump calls it `weight`. |
 | `\length` | Required. Minus 7 characters, spaces removed, `Val`. |
 | `\evaluate` | Flag: present anywhere in the window. |
 | `/C/` | Correct answers: every line with `/C/`, in order, minus 4 characters, spaces removed. At least one is read even if none exists (the port reports that as an error). |

@@ -1,0 +1,64 @@
+#pragma once
+
+// Points of an exercise while it is being solved, and its score at the end
+// (docs/answers.md#points-and-score).
+
+#include <string>
+#include <vector>
+
+namespace pit {
+
+struct Question;
+struct Exercise;
+
+// Why the exercise ended: the value the exercise window passes to its end handler (1030:8dc6).
+enum class ExerciseEnd {
+    AllCorrectLast = 100,  // every question done, the last one answered right (1030:71ea)
+    AllWrongLast = 0x58,   // every question done, the last one closed by a wrong answer (1030:7f0a)
+    Failed = 0x32,         // "Ocena za zadanie - niedostateczny" (1030:7030): nothing counts
+    Other = 0,             // any other end
+};
+
+enum class WrongOutcome {
+    TryAgain,  // "źle!": points lowered by the question's /W/, the question stays open
+    Closed,    // "Bardzo źle!": no points left, the question is done
+};
+
+class ExerciseScore {
+public:
+    // points: each question's \points; wrong: each question's /W/ (0 when absent); globalexit:
+    // the exercise's \globalexit flag.
+    ExerciseScore(std::vector<int> points, std::vector<int> wrong, bool globalexit);
+    explicit ExerciseScore(const Exercise& exercise);
+
+    int questions() const { return static_cast<int>(points_.size()); }
+    int points(int q) const { return points_.at(q); }       // "Zadanie za N pkt."
+    int obtainable(int q) const { return left_.at(q); }     // "Do uzyskania N pkt"
+    bool done(int q) const { return done_.at(q) != 0; }
+
+    void hint_shown(int q, int lose);  // a hint page with \lose N was revealed
+    void correct(int q);
+    WrongOutcome wrong(int q);
+
+    // The question shown after one is done: the first open one from the start, or -1 when all are
+    // done (the exercise then ends with AllCorrectLast or AllWrongLast).
+    int next_open() const;
+
+    int total() const;                 // sum of \points
+    int earned(ExerciseEnd end) const;
+    int percent(ExerciseEnd end) const;  // Round(earned / total * 100), ties to even
+
+private:
+    std::vector<int> points_, wrong_, left_;
+    std::vector<char> done_;
+    bool globalexit_;
+};
+
+// Round(earned / total * 100) as the 8087 computes it: quotient and product rounded to a 64-bit
+// significand, the result to the nearest integer, ties to even. 0 when either is 0 or below.
+int x87_percent(int earned, int total);
+
+// A markup number as the loader stores it in a byte: Val, low 8 bits, 0 when Val fails.
+int markup_byte(const std::string& line);
+
+}  // namespace pit

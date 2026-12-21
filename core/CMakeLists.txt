@@ -14,6 +14,7 @@ add_library(pit_core STATIC
     src/mathlayout.cpp
     src/picture.cpp
     src/riff.cpp
+    src/scoring.cpp
     src/strings.cpp
 )
 target_include_directories(pit_core PUBLIC include PRIVATE src)

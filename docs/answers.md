@@ -162,3 +162,63 @@ right if the two `Real`s are equal, bit for bit. So `2/4` matches `1/2`, but `0.
 `1/3`, and `s(2)/2` against a typed `1/s(2)` depends on the last bit of each.
 
 If no *C*ₖ matches, the answer is wrong.
+
+## The answer field
+
+The answer is not typed into a text box but into a small formula editor (1070, `AnswerField_Key`
+1070:48d5) whose text is the markup the check above reads **[code]**. Its rules matter for the
+port's answer window (M5); what the check needs from them is:
+
+- The field starts as `||` and is reset to it when the next question is shown (1070:02bc,
+  1030:71e7, 1030:7f07). `|` marks an empty slot; step 4 deletes it.
+- Accepted keys **[set 1070:489d]**: `( ) * + , - . /`, digits, `< = >`, `^`, the letters `A B C D G I
+  M N O P T U X Y Z` in either case, and the bytes A4 and B5. Other keys do nothing.
+- Letters are stored upper-cased, except these, which store a symbol byte **[1070:48bf–48cb]**:
+  `M` → `m`, `I` → A5 (∞), `U` → C8 (∪), `P` → EB (π), `G` → B5 (≥), `D` → A4 (≤), `O` → C6 (∅).
+  So π reaches the check as EB, which step 5 turns into `pi`.
+- `T` and `N` replace the whole field with `|T|` and `|N|` (yes and no, *tak* and *nie*)
+  **[1070:48cd, 48d1]**.
+- `^` after an operand inserts `^` and an empty slot, so `x^2` is typed as a structure.
+- The toolbar buttons beside the field send the same keys as characters (1070:034a–046a: `p i U o
+  d g T N`).
+- After every key the field is laid out with the maths renderer; if the result is wider or taller
+  than the field (`\length` sets the width **[unconfirmed]**), the key is undone with a beep.
+- In teacher mode (DS:422f) a button fills the field with the first correct answer (1070:2bae).
+
+Where `/` turns into `\frac{…}{…}` and the root button into `\sqrt{…}` is not traced yet; Backspace
+removes those structures whole (`AnswerField_Key`, case 8) **[code]**.
+
+## Points and score
+
+Per question the exercise window keeps the points still to be had ("Do uzyskania *N* pkt"), which
+start at the question's `\points`, and a *done* flag (1030:e336) **[code]**. The `\points` and
+`/W/` numbers are kept in a byte (the low 8 bits of `Val`) **[code 10b8:0d55, 0e09]**.
+
+- **Hint**: revealing a hint page with `\lose N` lowers the points by *N*, not below 0 (1030:96fe)
+  **[code; obs: 3 → 1 after `\lose 2`]**.
+- **Right answer** (1030:71ea): a box "Odpowiedź poprawna." (title "Informacja"); the question is
+  done with the points it has left; four lines are appended to its text: `\textcolor 0,0,128`, a
+  space, "Odpowiedź udzielona prawidłowo:" and ` $`*T*`$ ` (*T* the typed answer).
+- **Wrong answer** (1030:7f0a): with *P* the points left and *W* the question's `/W/`:
+  - if *P* − *W* ≥ 1: *P* becomes *P* − *W*, a box "źle!" (sic, lower case), and the question
+    stays open. With no `/W/` (*W* = 0) a wrong answer costs nothing and can be retried forever.
+  - otherwise: *P* becomes 0, the question is done, a box "Bardzo źle!", and the lines
+    `\textcolor 128,0,0`, a space, "Odpowiedź udzielona błędnie:" and ` $`*T*`$ ` are appended.
+- After a question is done, the window shows the first question that is not done, counting from the
+  first, not from the current one. When every question is done the exercise ends **[code]**.
+
+**Score** (1030:8dc6): *total* is the sum of `\points`; *earned* is the sum of the points left on
+the done questions, but it is 0 when the exercise was failed (below), and also when the exercise has
+`\globalexit` and ended any other way than by finishing every question. The percentage is
+Round(*earned* / *total* · 100), computed by the 8087 at 64-bit precision and rounded to the nearest
+integer, ties to even (FISTP, 1128:11d8): 23 of 40 gives 58, 59 of 200 gives 29 (the quotient is
+29.4999…), 1 of 8 gives 12 **[code]**. It is stored per exercise in the student's results, where 200
+means "not done" (M6). A total of 0 divides 0 by 0, which the original does not guard
+**[unconfirmed what happens]**.
+
+**Failed** (1030:7030): on one exit path (which one is **[unconfirmed]**: leaving the exercise
+before finishing, presumably), an exercise with `\globalexit` or with a single question shows
+"Ocena za zadanie - niedostateczny" and ends as failed, scoring 0. A multi-question exercise without
+`\globalexit` leaves normally and keeps the points of its done questions.
+
+The port: `core/include/pit/scoring.hpp` (`ExerciseScore`, `x87_percent`).

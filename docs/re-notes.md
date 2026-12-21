@@ -159,6 +159,27 @@ Rules in [answers.md](answers.md).
   DS:2093 (`AaBbCcXxYyZzMm`), start 0.1 as a Real in its locals, step 0.09221 at 1070:04dd and
   limit 1.3 at 1070:04e7 (extended), `Str(v:2:2)` and `Str(x:4:4)` + `Val` (1128:2083, 20dd).
 - `RTL_Trunc` 1128:11b9 (FISTP with the chop control word); `RTL_StrPCopy` 1120:009f.
+- `RTL_Round` 1128:11d8 (FISTP with the default control word: nearest, ties to even).
+- Exercise window (1030), self = the window: exercise list self+0x594 indexed by self+0x115
+  (`LES DI,[list+i*4-1]`), current question self+0xb6, question records 0x68 bytes from record+0x51
+  (+0x9d text lines, +0xa3 `\points` byte, +0xa4 `\evaluate`, +0xa5 `\length`, +0xa6 `/C/`
+  collection, +0xac `/W/` byte, +0xad help lines, +0xb3 picture lines); exercise record +0
+  `\disabled`, +1 `\globalexit`, +0x4f question count. Per question: self+0x5c6[q] points left,
+  self+0x642[q] done, self+0x623[q] help pages revealed, self+0x5e5[q] help scroll. The answer
+  field object is self+0x116; self+0x9b a preview mode that skips scoring, self+0xb0 test mode.
+  - `ExerciseWin_Init` 1030:e336, `ExerciseWin_PaintHeader` 1030:d1b5 ("Zadanie za", "Do
+    uzyskania", "ODP:" in teacher mode DS:422f).
+  - `ExerciseWin_AnswerCorrect` 1030:71ea, `ExerciseWin_AnswerWrong` 1030:7f0a (strings DS:17fe
+    "Odpowiedź poprawna.", DS:181e "Bardzo źle!" whose tail DS:1825 is the "źle!" box, appended
+    lines at 1030:71ac and 7ecf). Both end with `SendMessage(0x44c, 100 / 0x58)` when every question
+    is done.
+  - `ExerciseWin_HintPenalty` 1030:96fe (message wParam = `\lose` amount), `ExerciseWin_EndScore`
+    1030:8dc6 (wParam 100, 0x58, 0x32 or other; 100.0 single at 1030:8dc2; results 200 = not done;
+    writes to the collections DS:4022 and DS:401e), `ExerciseWin_Niedostateczny` 1030:7030 (DS:17d0).
+- Answer field (1070): `AnswerField_Key` 1070:48d5 (keys and cursor moves; allowed keys set
+  1070:489d, cursor-position glyphs set 1070:487b, inserted symbols 1070:48bd–48d1),
+  `AnswerField_Clear` 1070:02c2 (`||`), `AnswerField_FillTeacher` 1070:2bae, the toolbar buttons
+  1070:034a–046a (`AnswerField_BtnPi` …, each `SendMessage(WM_CHAR, c)`).
 
 ## Settings files
 
