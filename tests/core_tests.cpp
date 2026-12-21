@@ -267,6 +267,23 @@ void test_layout()
                                                      "text base 18,13 \" \""},
           "layout: fraction");
 
+    // Measuring advances '|' by its own width, drawing by a space's: a fraction is as wide as its
+    // parts measured with '|' (3 here), so "1|" over "2|" makes the bar 6 + 3 - 2 = 7 px.
+    struct NarrowBar final : pit::FontMetrics {
+        int height(pit::FontId f) const override { return pit::FixedMetrics{}.height(f); }
+        int width(pit::FontId f, unsigned char c) const override
+        {
+            return c == '|' ? 3 : pit::FixedMetrics{}.width(f, c);
+        }
+    };
+    std::vector<pit::DrawOp> fops;
+    pit::layout_math("\\frac{1}{2}", 0, 0, NarrowBar{}, {}, &fops);
+    bool bar7 = false;
+    for (const auto& op : fops)
+        if (op.kind == pit::DrawOp::Kind::Polyline && op.points.size() == 4)
+            bar7 = op.points[2] - op.points[0] == 7;
+    check(bar7, "layout: fraction width measures '|' as itself");
+
     const pit::MathBox b = pit::layout_math("\\sqrt{x}", 0, 0, pit::FixedMetrics{}, {}, nullptr);
     check(b.width == 6 + 3 * 6 + (6 + 6) + 6 && b.height == 18 && b.up == 2, "layout: root box");
 }

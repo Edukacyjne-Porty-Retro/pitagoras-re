@@ -7,7 +7,10 @@
 #include <QFontDatabase>
 #include <QPainter>
 #include <QPolygon>
+#include <QRawFont>
 
+#include <array>
+#include <cmath>
 #include <cstdlib>
 
 namespace {
@@ -16,9 +19,22 @@ namespace {
 const QStringList kArialFaces = {QStringLiteral("Arial"), QStringLiteral("Liberation Sans"),
                                  QStringLiteral("Arimo")};
 
-// A font whose ascent + descent is the GDI cell height and whose average width is the requested
-// CreateFont width, as near as whole pixel sizes allow.
-QFont sizedFont(const QStringList& families, int cell, int avgWidth)
+unsigned be16(const QByteArray& t, int at)
+{
+    return (static_cast<unsigned char>(t[at]) << 8) | static_cast<unsigned char>(t[at + 1]);
+}
+
+// A font as CreateFont(cell, avgWidth) gives it, with the advance width of each byte.
+// Height: ascent + descent is the GDI cell height, as near as whole pixel sizes allow. Width: the
+// glyphs are scaled horizontally to an em of avgWidth * unitsPerEm / xAvgCharWidth (OS/2) pixels,
+// and each advance is the font's hinted advance (hdmx) at the integer part of that em
+// (docs/render.md#fonts).
+struct SizedFont {
+    QFont font;
+    std::array<int, 256> widths{};
+};
+
+SizedFont sizedFont(const QStringList& families, int cell, int avgWidth, bool symbol)
 {
     QFont f;
     f.setFamilies(families);
@@ -30,10 +46,47 @@ QFont sizedFont(const QStringList& families, int cell, int avgWidth)
         const QFontMetrics m(f);
         if (m.ascent() + m.descent() <= cell) break;
     }
-    const int natural = QFontMetrics(f).averageCharWidth();
-    if (natural > 0 && avgWidth > 0 && natural != avgWidth)
-        f.setStretch(qBound(50, 100 * avgWidth / natural, 200));
-    return f;
+    const QRawFont raw = QRawFont::fromFont(f);
+    const QByteArray os2 = raw.fontTable("OS/2");
+    const QByteArray head = raw.fontTable("head");
+    double emX = px;
+    unsigned unitsPerEm = 0;
+    if (os2.size() >= 4 && head.size() >= 20) {
+        const auto xAvg = static_cast<std::int16_t>(be16(os2, 2));
+        unitsPerEm = be16(head, 18);
+        if (xAvg > 0 && avgWidth > 0) emX = static_cast<double>(avgWidth) * unitsPerEm / xAvg;
+    }
+    if (std::abs(emX - px) > 0.01) f.setStretch(qBound(50, static_cast<int>(std::lround(100 * emX / px)), 200));
+
+    SizedFont out;
+    out.font = f;
+    const int ppem = std::max(1, static_cast<int>(emX));
+    // hdmx: version, record count, record size, then records of (pixel size, max width, widths).
+    const QByteArray hdmx = raw.fontTable("hdmx");
+    const char* record = nullptr;
+    if (hdmx.size() >= 8) {
+        const int count = static_cast<std::int16_t>(be16(hdmx, 2));
+        const qsizetype size = (static_cast<qsizetype>(be16(hdmx, 4)) << 16) | be16(hdmx, 6);
+        for (qsizetype i = 0; i < count && 8 + (i + 1) * size <= hdmx.size(); ++i)
+            if (static_cast<unsigned char>(hdmx.at(8 + i * size)) == ppem) record = hdmx.constData() + 8 + i * size;
+    }
+    QRawFont rawX = raw;
+    rawX.setPixelSize(ppem);
+    for (int c = 0; c < 256; ++c) {
+        const QString s = PageFonts::decode(symbol ? pit::FontId::Symbol : pit::FontId::Base,
+                                            std::string(1, static_cast<char>(c)));
+        if (s.isEmpty()) continue;
+        const QList<quint32> glyphs = raw.glyphIndexesForString(s);
+        if (glyphs.isEmpty() || glyphs[0] == 0) continue;
+        const quint32 g = glyphs[0];
+        const long recordSize = record ? (static_cast<long>(be16(hdmx, 4)) << 16) | be16(hdmx, 6) : 0;
+        if (record && 2 + static_cast<long>(g) < recordSize)
+            out.widths[static_cast<std::size_t>(c)] = static_cast<unsigned char>(record[2 + g]);
+        else
+            out.widths[static_cast<std::size_t>(c)] =
+                static_cast<int>(std::lround(rawX.advancesForGlyphIndexes({g}).value(0).x()));
+    }
+    return out;
 }
 
 // Plots the pixels of a GDI line from a to b without b (Bresenham), for the dotted pen, whose
@@ -68,16 +121,12 @@ PageFonts::PageFonts(const QString& dataFolder)
             symbolLoaded_ = true;
         }
     }
-    fonts_[index(pit::FontId::Base)] = sizedFont(kArialFaces, 16, 6);
-    fonts_[index(pit::FontId::Small)] = sizedFont(kArialFaces, 14, 5);
-    fonts_[index(pit::FontId::Symbol)] = sizedFont({symbolFamily}, 19, 7);
-
+    const std::array<SizedFont, 3> sized = {sizedFont(kArialFaces, 16, 6, false),
+                                            sizedFont(kArialFaces, 14, 5, false),
+                                            sizedFont({symbolFamily}, 19, 7, true)};
     for (const auto f : {pit::FontId::Base, pit::FontId::Small, pit::FontId::Symbol}) {
-        const QFontMetrics m(fonts_[index(f)]);
-        for (int c = 0; c < 256; ++c) {
-            const QString s = decode(f, std::string(1, static_cast<char>(c)));
-            widths_[index(f)][static_cast<std::size_t>(c)] = s.isEmpty() ? 0 : m.horizontalAdvance(s);
-        }
+        fonts_[index(f)] = sized[index(f)].font;
+        widths_[index(f)] = sized[index(f)].widths;
     }
 }
 

@@ -25,6 +25,14 @@ whose glyphs sit at U+F020–F0FF, so the byte *c* is the code point U+F000 + *c
 the user's folder. Arial CE is Arial with the Central European code page; the port asks for Arial
 and falls back to a metric-compatible face (Liberation Sans, Arimo). Text bytes are CP1250.
 
+**Width** **[obs, Wine 10 with the user's Arial]**: the glyphs are scaled horizontally to an em of
+*width* × unitsPerEm / xAvgCharWidth (OS/2 table) pixels, 6 × 2048 / 904 = 13.59 for the text
+font, and each advance is the font's hinted advance at the integer part of that em (13 px), as
+the font's `hdmx` table and FreeType both give it. On the first textbook page every text line then
+matches the original to the pixel, and lines with maths to within 1 px. The port does the same and
+falls back to rounded unhinted advances at that size when a font has no `hdmx`. That Windows does
+the same is **[unconfirmed]**; the small and symbol fonts follow the rule by inference.
+
 Below, *h(f)* is the height of font *f* (the height `GetTextExtent` reports: 16, 14 and 19), and
 *w(f, c)* the advance width of byte *c* in font *f*.
 
@@ -54,7 +62,8 @@ Other line classes and their effect on y **[code]**:
 | `[NX]` | y += 10, a 1 px rule across the page (text pages; not in help), y += 10. |
 | `.play` | Becomes an entry in the sound list ("komentarz N"); the line and an empty line after it take no height (y −= 14 each). |
 | `.textcolor r,g,b` | Text colour for the rest of the page; takes no height. |
-| `.ex code` | Sent to the parent window; takes no height. |
+| `.ex code` | Sent to the parent window (message 0x709), then the line is emptied and goes on as an empty text line: it takes a line (20 px) **[code 1030:4b2b–4bd1; obs: the textbook page starts one line down]**. |
+| `.bankpic`, `.respic`, `.controlpic` | The bitmap is loaded, then the line is emptied the same way and takes a line **[code 1030:4bd1–4c96]**; unused in the content. |
 | picture lines | Collected for the picture pane, or with `\inside` drawn in place ([pictures](#pictures)). |
 
 ## Maths
@@ -123,7 +132,7 @@ exponent or index) and *s* the symbol-font raise of the previous character (2 or
 
 | Construct | Layout |
 |---|---|
-| plain character | Drawn at (x, y − r) in the base font; x += its width. `|` and the text space draw a space; `–` (CP1250 96) draws `|`. |
+| plain character | Drawn at (x, y − r) in the base font; x += its width. `|` and the text space draw a space; `–` (CP1250 96) draws `|`. Only drawing turns `|` into a space: when measuring (a fraction's parts, a script group) x advances by the width of `|` itself, narrower than a space in Arial **[code 1078:2ee6, 2efe, 36dd; obs: a fraction of digits is 1 px narrower than with a space]**. |
 | symbol code | Drawn in PitagorasSymbol at (x, y − r − 2), after the mapping below; x += its width there. |
 | `·` or `*` before a `|` | A filled 2 × 2 square with its top-left corner at (x, y − r + 7); x += the width of the character. |
 | `^c` | `c` in the small font with r = ⌊h(small)/2⌋ − 3. H ≥ 20, U ≥ 7. |

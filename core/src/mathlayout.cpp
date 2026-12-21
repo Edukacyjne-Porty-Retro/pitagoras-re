@@ -393,7 +393,9 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
             r = -(m_.height(f.small) / 2) - 2;
             subs = false;
         }
-        u8 ch = c == '|' ? ' ' : c;
+        // Only drawing turns '|' into a space; measuring advances by the width of '|' itself
+        // [code 1078:2ee6, 1078:2efe, 1078:36dd].
+        u8 ch = c == '|' && ops ? ' ' : c;
         sym_raise = 0;
         if (symbol_code(ch)) {
             font = FontId::Symbol;

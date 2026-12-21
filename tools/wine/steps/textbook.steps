@@ -1,0 +1,15 @@
+# Opens the first textbook topic ("Obliczenia liczbowe") in the original, from a fresh install:
+# confirm the preset student, confirm the scope (Zakres), switch the topic panel to Podręcznik and
+# pick the first topic with the keyboard (the topic lists are not drawn under Wine, re-notes.md).
+click 421 475
+sleep 6
+click 60 100
+sleep 4
+click 287 427
+sleep 5
+click 229 175
+sleep 3
+key Down
+sleep 2
+key Return
+sleep 6

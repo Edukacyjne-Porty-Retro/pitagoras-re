@@ -3,10 +3,41 @@
 # Why: the host's Wine 11.23 (WoW64 mode) does not preserve ES across 16-bit int 21h, which breaks
 # Borland Pascal's BlockRead (docs/re-notes.md). A pure i386 Debian has a classic 32-bit Wine build.
 #
-#   podman build --arch 386 -t pitagoras-wine32 -f tools/wine/Containerfile tools/wine
+#   tools/wine/container.sh build
 #
 # Holds tools only: the original's files are bind-mounted at run time, never copied into the image.
-FROM docker.io/i386/debian:trixie-slim
+#
+# Wine is patched in one place, the 16-bit USER (patches/user16-system-cursors.patch): the original
+# destroys the system wait cursor, and stock Wine then frees that handle's memory even after giving
+# it to the program's heap, which crashes the program once a student is chosen (docs/re-notes.md).
+# The patched module is built from Debian's own source of the installed Wine. Pass
+# --build-arg PATCH_USER16=0 for stock Wine, and --build-arg BASE=… for another Debian release
+# (bookworm: Wine 8.0; the patch is written for 10.0), and pick the image with PIT_WINE_IMAGE.
+ARG BASE=docker.io/i386/debian:trixie-slim
+
+FROM ${BASE} AS user16
+ARG PATCH_USER16=1
+# Debian's own source and build dependencies of the installed Wine (a separate layer, so that it is
+# cached), then only the 16-bit USER is configured and built, the way debian/rules does it.
+RUN mkdir -p /out /build && if [ "$PATCH_USER16" = 1 ]; then \
+    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev \
+ && DEBIAN_FRONTEND=noninteractive apt-get build-dep -y --no-install-recommends wine \
+ && cd /build && apt-get source wine ; \
+    fi
+COPY patches/ /patches/
+RUN if [ "$PATCH_USER16" = 1 ]; then \
+    cd /build/wine-*/ \
+ && patch -p1 < /patches/user16-system-cursors.patch \
+ && dh_autoreconf > /out/autoreconf.log 2>&1 \
+ && debian/rules override_dh_auto_configure > /out/configure.log 2>&1 \
+ && make -j"$(nproc)" dlls/user.exe16/all > /out/make.log 2>&1 \
+ && cp dlls/user.exe16/i386-windows/user.exe16 /out/ \
+ || { tail -n 30 /out/*.log; exit 1; } ; \
+    fi
+
+FROM ${BASE}
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -14,5 +45,10 @@ RUN apt-get update \
  && sed -i 's/^# *pl_PL.UTF-8/pl_PL.UTF-8/' /etc/locale.gen \
  && locale-gen \
  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=user16 /out/ /tmp/user16/
+RUN if [ -f /tmp/user16/user.exe16 ]; then \
+        cp /tmp/user16/user.exe16 /usr/lib/i386-linux-gnu/wine/i386-windows/user.exe16; \
+    fi && rm -rf /tmp/user16
 
 ENV PIT_WINEARCH=win32

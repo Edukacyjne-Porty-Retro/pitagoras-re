@@ -8,6 +8,7 @@
 # --keep  do not reset C:\PIT-D first (keep the state of the previous run)
 # --steps file of UI steps run after --wait, one per line (screen coordinates of the 1024x768 display):
 #         click X Y | dclick X Y | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
+#         | wnd FILE [HWND] (the window tree, or one window in detail, from winedbg "info wnd")
 # Prints the visible top-level window titles. Exits non-zero if no window appeared.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
@@ -52,6 +53,8 @@ if [[ -n "$steps" ]]; then
             type)   xdotool type --delay 50 "$rest"; sleep 1 ;;
             sleep)  sleep "$rest" ;;
             shot)   import -window root "$rest" ;;
+            wnd)    read -r f h <<<"$rest"
+                    timeout 60 wine winedbg --command "info wnd${h:+ $h}" >"$f" 2>&1 || true ;;
             *) echo "unknown step: $verb" >&2 ;;
         esac
     done <"$steps"

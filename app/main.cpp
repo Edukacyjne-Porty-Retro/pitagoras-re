@@ -74,6 +74,11 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
         case pit::LineClass::CrText:
             y += pit::layout_text_line(line, kLeft, y, m, color, &ops);
             break;
+        case pit::LineClass::ExLink:
+        case pit::LineClass::Bitmap:
+            // Emptied after their action, then drawn as an empty text line (render.md).
+            y += pit::layout_text_line("", kLeft, y, m, color, &ops);
+            break;
         case pit::LineClass::Color:
             if (auto rgb = parseColor(line)) color = *rgb;
             break;

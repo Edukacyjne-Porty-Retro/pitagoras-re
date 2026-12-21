@@ -12,6 +12,14 @@ if [[ ! -f "$WINEPREFIX/system.reg" ]]; then
     timeout 60 wineserver --wait
 fi
 
+# The user's own Arial and Courier New, when container.sh mounted them (PIT_FONTS).
+if [[ -d /fonts ]]; then
+    fontdir="$WINEPREFIX/drive_c/windows/Fonts"
+    mkdir -p "$fontdir"
+    find /fonts -maxdepth 1 -type f \( -iname 'arial*.ttf' -o -iname 'cour*.ttf' \) \
+        -exec cp -t "$fontdir" {} +
+fi
+
 # The program writes into its own folder (e.g. PIT.WTS), so it always runs on a copy.
 rm -rf "$PIT_INSTALL"
 cp -r "$PIT_DATA" "$PIT_INSTALL"

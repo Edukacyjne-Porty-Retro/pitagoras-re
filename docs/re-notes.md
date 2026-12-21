@@ -142,18 +142,49 @@ Rules in `docs/render.md#pictures`; addresses here.
 - `PIT.WTS`: 10c8:000a opens it with record size 1 and reads one byte; only success matters.
 - `ZK.DAT`: 1008:0048 reads 11 bytes into a dialog object at +0x0e; also used at 1010:00c6, 1010:0dd3.
 
-## Wine: crash after choosing a student **[obs]**
+## Wine: crash after choosing a student is a Wine bug **[obs]**
 
-Under the container's Wine 10.0, confirming the student dialog (preset `Uczeń` or a new name)
-crashes the original with a page fault at 02ef:2593, which is 1000:2593 in
-`MainWnd_OnStudentLoaded` (the name is a guess). It runs on the message 0x464 that 1028:1617 sends
-after it has read the student's files. The faulting pointer and three earlier faults that Wine
-ignored inside window callbacks (03e7:047d, 03e7:08e7, 034f:2ddb) all use selector 046f. Wine
-first gave that selector to the wait cursor (`LoadCursor` at start-up) and later reused it for the
-short-lived code-to-data aliases that object-instance thunks create (`AllocCStoDSAlias`, then
-freed). So the program holds far pointers through a selector that Wine freed and reused. Not
-solved; this blocks screens of exercises under Wine. Steps for reproducing it:
-`tools/wine/run.sh --steps` with `click 421 475`.
+Under Wine 10.0 and 8.0 alike, confirming the student dialog (preset `Uczeń` or a new name)
+crashes the original with a page fault at 1000:2593 in `MainWnd_OnStudentLoaded` (the name is a
+guess), the handler of message 0x464 that 1028:1617 sends after it has read the student's files.
+There the code follows main object (DS:3a8e) → +0x75 (a window built by 1060:402d) → +0x4e (a
+control built by 1100:1559 at 1060:42a2, set once) and reads through a selector that is no longer
+valid.
+
+Cause, from `+relay` and `+global,+selector` traces:
+
+1. The program loads the system wait cursor, `LOADCURSOR(0, IDC_WAIT)`, several times; Wine's
+   16-bit USER returns the same handle, 046e (selector 046f).
+2. Code at 0307:0c2f calls `DESTROYCURSOR(046e)`. Stock Wine (`DestroyIcon16`) treats a system
+   cursor as the program's own and frees its global block: `GlobalFree16(046e)`, selector 046f
+   freed.
+3. The program's heap (Borland's suballocator) later asks for an 8 KB block and gets the same
+   handle and selector, 046e/046f; window objects are created in it.
+4. Code at 02ef:5c51 calls `DESTROYCURSOR(046e)` again. Wine frees the heap block holding live
+   objects, and the next access through them faults.
+
+Windows keeps system cursors as USER's own and does not free them for a program **[unconfirmed]**,
+so the original never sees this there. The harness therefore runs a Wine whose 16-bit USER registers
+system cursors and icons as shared, which `DestroyIcon16` never frees
+(`tools/wine/patches/user16-system-cursors.patch`, built into the container image). The EXE is
+not touched. Steps for reproducing it with stock Wine: build the image with
+`--build-arg PATCH_USER16=0`, then `tools/wine/run.sh --steps` with `click 421 475`.
+
+## Wine: driving the original to a page **[obs]**
+
+With the patched image, `tools/wine/steps/textbook.steps` opens the first textbook topic from a
+fresh install (confirm the student, confirm *Zakres*, the *Podręcznik* tab, then `Down` and
+`Return`). The topic lists in the *Tematy* panel are owner-drawn list boxes (style 0x54200110);
+under Wine they get their items (`LB_INSERTSTRING` succeeds) but are never painted: the shown list
+gets no `WM_PAINT`, so no `WM_DRAWITEM` reaches the program, and mouse clicks over it go to the
+panel. The keyboard still works on them. Whether this is a Wine bug or something the program does
+is open.
+
+Fonts: without Arial in the prefix Wine substitutes Liberation Sans, whose average width (OS/2
+xAvgCharWidth 1187 against Arial's 904) makes `CreateFont(16, 6)` text about 15 % narrower than
+with Arial (one line: 290 px against 340 px). For layout comparisons run with `PIT_FONTS` pointing at a folder with the user's own
+Arial and Courier New (`container.sh`); the fonts are copied into the prefix, never into the repo
+or the image.
 
 ## Wine: start-up error 100 is a Wine bug
 

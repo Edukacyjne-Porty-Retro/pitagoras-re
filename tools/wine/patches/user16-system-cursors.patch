@@ -1,0 +1,36 @@
+--- a/dlls/user.exe16/user.c
++++ b/dlls/user.exe16/user.c
+@@ -443,6 +443,15 @@
+     return 0;
+ }
+ 
++static BOOL is_shared_icon( HICON16 icon )
++{
++    struct cache_entry *cache;
++
++    LIST_FOR_EACH_ENTRY( cache, &icon_cache, struct cache_entry, entry )
++        if (cache->icon == icon) return TRUE;
++    return FALSE;
++}
++
+ static int release_shared_icon( HICON16 icon )
+ {
+     struct cache_entry *cache;
+@@ -2135,7 +2144,16 @@
+         if (type == IMAGE_BITMAP)
+             return HBITMAP_16( LoadImageA( 0, name, type, cx, cy, flags ));
+         else
+-            return get_icon_16( LoadImageA( 0, name, type, cx, cy, flags ));
++        {
++            HICON16 icon = get_icon_16( LoadImageA( 0, name, type, cx, cy, flags ));
++
++            /* A system cursor or icon belongs to USER: destroying it must not free its 16-bit
++             * handle, which Wine would otherwise give to a new global block. Registering it as
++             * shared makes DestroyIcon16 keep it. */
++            if (icon && !hinst && (flags & LR_SHARED) && !is_shared_icon( icon ))
++                add_shared_icon( 0, 0, 0, icon );
++            return icon;
++        }
+     }
+ 
+     hinst = GetExePtr( hinst );
