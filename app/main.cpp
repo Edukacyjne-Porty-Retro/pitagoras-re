@@ -187,15 +187,19 @@ QImage renderPane(const QString& data, const std::string& archive, const std::st
     throw pit::FormatError("exercise " + std::to_string(number) + " in " + member + " has no pictures");
 }
 
-// The hints page ("Wskazówki") of the exercise's first question with a help block: the whole
-// block as one page, pictures advancing by the window rule (render.md#the-block).
-QImage renderHint(const QString& data, const std::string& archive, const std::string& member, int number)
+// The hints page ("Wskazówki") of the exercise's first question with a help block, or of question
+// `question` (1-based) when it is not 0: the whole block as one page, pictures advancing by the
+// window rule (render.md#the-block).
+QImage renderHint(const QString& data, const std::string& archive, const std::string& member, int number,
+                  int question)
 {
     const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
     if (number < 1 || static_cast<std::size_t>(number) > f.exercises.size() || !f.exercises[number - 1])
         throw pit::FormatError("no exercise " + std::to_string(number) + " in " + member);
+    int index = 0;
     for (const auto& q : f.exercises[number - 1]->questions) {
-        if (!q.help) continue;
+        ++index;
+        if (!q.help || (question != 0 && index != question)) continue;
         PageFonts fonts = openFonts(data);
         std::vector<pit::DrawOp> ops;
         pit::Rgb color;
@@ -253,7 +257,10 @@ int main(int argc, char** argv)
                                     QStringLiteral("Print the drawing operations (real fonts) to stdout."));
     const QCommandLineOption hintOpt(QStringLiteral("hint"),
                                      QStringLiteral("Show the exercise's hints page instead of its text."));
-    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt});
+    const QCommandLineOption questionOpt(QStringLiteral("question"),
+                                         QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
+                                         QStringLiteral("number"), QStringLiteral("0"));
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -276,7 +283,8 @@ int main(int argc, char** argv)
             if (endsWithDat(member.toStdString()))
                 page = renderTopic(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which);
             else if (cli.isSet(hintOpt))
-                page = renderHint(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
+                page = renderHint(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt(),
+                                  cli.value(questionOpt).toInt());
             else if (cli.isSet(paneOpt))
                 page = renderPane(cli.value(dataOpt), archive.toStdString(), member.toStdString(), which.toInt());
             else

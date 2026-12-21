@@ -272,6 +272,18 @@ with Arial (one line: 290 px against 340 px). For layout comparisons run with `P
 Arial and Courier New (`container.sh`); the fonts are copied into the prefix, never into the repo
 or the image.
 
+Answers (`tools/wine/steps/answer.steps`): the answer field takes keys only after a click into it
+(at (750, 570) when the exercise window is at its first place); its OK button is at (898, 479), the
+C (clear) button at (865, 479). A set's exercise is drawn at random each time it is opened (7SYM-01
+gave four different questions in eight runs), so runs that need one exercise repeat until its
+question appears (compare the question area with a reference screenshot). The advanced scope: in
+the *Zakres* dialog click "Zakres zaawansowany" (283, 165), then OK; its tree lists FUNKCJE →
+Trygonometryczne at (167, 492), and ANALIZA → Pierwotne after scrolling. In a chooser the items
+are the set's files in order (Pierwotne: Zadanie 3 is AN-FP-03; Trygonometryczne: Zadanie 8
+(klasa I) is FU-TR-09, since L1 has no FU-TR-04). The exercise toolbar's `>>` (565, 161) goes to
+the next question; in a two-question exercise the hints window opens lower, with its *Wskazówka*
+button at (416, 390). `type` passes its text after `--`, so it may start with `-` **[obs]**.
+
 ## Wine: start-up error 100 is a Wine bug
 
 Under Wine 11.23 (Arch, WoW64 mode: only `i386-windows`, no `i386-unix`) the program stops with error

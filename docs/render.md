@@ -240,7 +240,7 @@ spaces are removed and an `a` is appended. Fields are read as numbers by a parse
 answer checker (1080:0904), whose rules are in [answers.md](answers.md#the-evaluator); errors are
 ignored, so a field it cannot read is 0 up to where it stopped. The plots use fractions such as
 `1/6` **[data]**. `s(3)` is not a square root to it (the answer checker rewrites `s(` before
-evaluating, the picture code does not), so `\draw -8,s(3),8,s(3)` lies on y = 0 **[code]**. Integer arguments
+evaluating, the picture code does not), so `\draw -8,s(3),8,s(3)` lies on y = 0 **[code; obs, answers.md]**. Integer arguments
 (`\window`, colours) are the same fields as integers. Every pixel coordinate is rounded half to
 even (`FISTP` in the default mode) **[code 1128:11d8]**.
 

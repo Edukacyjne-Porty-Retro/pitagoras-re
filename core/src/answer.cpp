@@ -84,13 +84,18 @@ void symbols(Str& u)
     }
 }
 
-// Steps 7-10 (the p rules); q_exception: step 7 skips "q" too (the typed answer only).
+// Steps 7-10 (the p rules); q_exception: the typed answer (step 7 skips "q" too, and step 8's
+// byte past the end reads as alnum).
 void p_rules(Str& u, bool q_exception)
 {
     if ((at(u, 1) == 'p' || at(u, 1) == 's') && alnum(at(u, 2)) && at(u, 2) != 'i' &&
         (!q_exception || at(u, 2) != 'q'))
         ins(u, 2, "i*");
-    if (at(u, 1) == 'p' && at(u, 2) == 'i' && alnum(at(u, 3))) ins(u, 3, "*");
+    // Step 8 reads the byte after "pi" even when the string ends there. In the typed answer's work
+    // buffer that byte is left over from earlier calls; the original treats a lone typed pi as
+    // "pi*" (value 0), so the port reads it as alnum there [obs, docs/answers.md].
+    const bool third = len(u) < 3 ? q_exception : alnum(at(u, 3));
+    if (at(u, 1) == 'p' && at(u, 2) == 'i' && third) ins(u, 3, "*");
     if (at(u, 1) == 'p' && at(u, 2) == '*') ins(u, 2, "i");
     insert_after_all(u, "p/", 1, "i");
     insert_after_all(u, "p)", 1, "i");

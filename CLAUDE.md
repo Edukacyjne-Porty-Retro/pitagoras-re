@@ -93,6 +93,8 @@ The hints page ("Wskazówki") of an exercise, the whole help block at once:
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --show 'PIT-P7.RES/7SYM-01.EXF#2' --hint --png work/hint.png
 ```
 
+Add `--question N` to take question N's hints instead of the first question with hints.
+
 ```bash
 build/cli/pit-tool picture --textbook '\window 3,1,63,9' '\scale 0,0,3,1' '\draw 0.2,0.8,0.8,0.8'
 ```
@@ -131,7 +133,7 @@ tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
 `--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `move X Y`, `focus`, `key K`, `type T`,
 `sleep N`, `shot FILE`, `wnd FILE` for the window tree). `tools/wine/steps/textbook.steps` opens the first
 textbook topic, `tools/wine/steps/exercise.steps` an exercise, `tools/wine/steps/pane.steps` an
-exercise's picture pane (`move X Y` parks the pointer; keys go to the window under it, or to the one
+exercise's picture pane, `tools/wine/steps/answer.steps` two wrong answers (`move X Y` parks the pointer; keys go to the window under it, or to the one
 pinned with `focus`). The image patches Wine's 16-bit USER (`tools/wine/patches/`) so that choosing a
 student no longer crashes and windows shown with `SetWindowPos` keep their size (`docs/re-notes.md`). Set `PIT_FONTS` to a folder with your own Arial for faithful text widths;
 `PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix.

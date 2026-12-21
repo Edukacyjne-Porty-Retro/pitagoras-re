@@ -54,7 +54,7 @@ if [[ -n "$steps" ]]; then
             # still reach it after the pointer moves away (no window manager: focus follows it).
             focus)  eval "$(xdotool getmouselocation --shell)"; xdotool windowfocus --sync "$WINDOW" ;;
             key)    xdotool key $rest; sleep 1 ;;
-            type)   xdotool type --delay 50 "$rest"; sleep 1 ;;
+            type)   xdotool type --delay 50 -- "$rest"; sleep 1 ;;
             sleep)  sleep "$rest" ;;
             shot)   import -window root "$rest" ;;
             wnd)    read -r f h <<<"$rest"

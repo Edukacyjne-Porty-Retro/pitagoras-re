@@ -396,8 +396,11 @@ void test_answers()
               pit::prepare_typed("| 5 |") == "5",
           "answer: preparing the typed text");
     check(pit::prepare_typed_evaluate("2p") == "2*pi" && pit::prepare_typed_evaluate("p2") == "pi*2" &&
-              pit::prepare_typed_evaluate("3(2)") == "3*(2)" && pit::prepare_typed_evaluate("\xeb") == "pi",
+              pit::prepare_typed_evaluate("3(2)") == "3*(2)" && pit::prepare_typed_evaluate("\xeb") == "pi*" && pit::prepare_typed_evaluate("\xeb+1") == "pi+1",
           "answer: \\evaluate rewrites");
+    check(pit::check_answer("||\xeb|", {"p"}, true) == pit::Verdict::Correct &&
+              pit::check_answer("0", {"p"}, true) == pit::Verdict::Correct,
+          "answer: a lone pi and 0 both match p (observed in the original, AN-FP-03)");
     using V = pit::Verdict;
     auto ck = [](const char* t, std::vector<std::string> c, bool e) { return pit::check_answer(t, c, e); };
     check(ck("0.5", {"1/2"}, true) == V::Correct && ck("2/4", {"1/2"}, true) == V::Correct &&

@@ -70,7 +70,8 @@ of that character; earlier errors are overwritten **[code]**. So `2+` reads as 2
 
 Consequence for pictures: a coordinate `s(3)` is not a square root but an error, value 0; the
 original draws `\draw -8,s(3),8,s(3)` (exercise pictures, three lines in the content) along y = 0
-**[code; obs pending]**.
+**[code; obs: FU-TR-09 question 2's third hint page shows no line but the axis for `-s(3)`, while
+the same page in the exercise with `\draw -8,-1,8,-1` shows one 11 px from it, as the port does]**.
 
 ## Checking an answer
 
@@ -104,7 +105,10 @@ Then a copy *U* of *T* is rewritten for the `\evaluate` case:
 6. At each *i* from 2: if *U*[*i*] is `p` or `s` and *U*[*i*−1] is alnum, insert `*` at *i*.
 7. If *U* starts with `p` or `s` followed by an alnum other than `i` and `q`, insert `i*` at 2.
 8. If *U* starts with `pi` followed by an alnum, insert `*` at 3. If it starts with `p*`, insert
-   `i` at 2.
+   `i` at 2. For *U* = `pi` exactly (π typed alone) the byte tested is past the end, left over in
+   the work buffer from earlier calls; in the original it was an alnum, so a lone π becomes `pi*`,
+   which reads as π · 0 = 0, and the port does the same **[obs: AN-FP-03, π typed alone was
+   accepted for the answer `p`, and so was `0`]**.
 9. While *U* contains `p/`, `p)`, `p(`: insert `i` after the `p`. While it contains `)S` or `)s`:
    insert `*` after the `)`.
 10. If *U* ends in `p` after one of `* + - /`, append `i`.
@@ -163,6 +167,11 @@ right if the two `Real`s are equal, bit for bit. So `2/4` matches `1/2`, but `0.
 
 If no *C*ₖ matches, the answer is wrong.
 
+A correct answer that is a bare `p` reads as 0 (`P` is no number or function), so with `\evaluate`
+any typed answer worth 0 matches it, `0` included **[obs: the first exercise of AN-FP-03, "Odpowiedź
+poprawna" for `0`]**. The content's answer `p` in AN-FP-03 is meant as π; the original accepts π
+there only through the lone-π rule of step 8.
+
 ## The answer field
 
 The answer is not typed into a text box but into a small formula editor (1070, `AnswerField_Key`
@@ -181,6 +190,10 @@ port's answer window (M5); what the check needs from them is:
 - `^` after an operand inserts `^` and an empty slot, so `x^2` is typed as a structure.
 - The toolbar buttons beside the field send the same keys as characters (1070:034a–046a: `p i U o
   d g T N`).
+- After a wrong answer that leaves the question open the field keeps its text, and new keys are
+  added to it (`9`, wrong, `9` gives `99`); the C button clears it to `||` **[obs]**.
+- After `/` the cursor does not land after the slash: typing `-P/16` showed `- π / 61` and was
+  judged as that **[obs]**; the cursor rules are M5's.
 - After every key the field is laid out with the maths renderer; if the result is wider or taller
   than the field (`\length` sets the width **[unconfirmed]**), the key is undone with a beep.
 - In teacher mode (DS:422f) a button fills the field with the first correct answer (1070:2bae).
@@ -196,14 +209,16 @@ start at the question's `\points`, and a *done* flag (1030:e336) **[code]**. The
 
 - **Hint**: revealing a hint page with `\lose N` lowers the points by *N*, not below 0 (1030:96fe)
   **[code; obs: 3 → 1 after `\lose 2`]**.
-- **Right answer** (1030:71ea): a box "Odpowiedź poprawna." (title "Informacja"); the question is
+- **Right answer** (1030:71ea): a box "Odpowiedź poprawna." (title "Informacja") **[code; obs]**; the question is
   done with the points it has left; four lines are appended to its text: `\textcolor 0,0,128`, a
   space, "Odpowiedź udzielona prawidłowo:" and ` $`*T*`$ ` (*T* the typed answer).
 - **Wrong answer** (1030:7f0a): with *P* the points left and *W* the question's `/W/`:
   - if *P* − *W* ≥ 1: *P* becomes *P* − *W*, a box "źle!" (sic, lower case), and the question
-    stays open. With no `/W/` (*W* = 0) a wrong answer costs nothing and can be retried forever.
+    stays open **[obs: 3 → 1 pkt with `/W/` 2]**. With no `/W/` (*W* = 0) a wrong answer costs
+    nothing and can be retried forever.
   - otherwise: *P* becomes 0, the question is done, a box "Bardzo źle!", and the lines
-    `\textcolor 128,0,0`, a space, "Odpowiedź udzielona błędnie:" and ` $`*T*`$ ` are appended.
+    `\textcolor 128,0,0`, a space, "Odpowiedź udzielona błędnie:" and ` $`*T*`$ ` are appended
+    **[code; obs for the box]**.
 - After a question is done, the window shows the first question that is not done, counting from the
   first, not from the current one. When every question is done the exercise ends **[code]**.
 
@@ -212,7 +227,9 @@ the done questions, but it is 0 when the exercise was failed (below), and also w
 `\globalexit` and ended any other way than by finishing every question. The percentage is
 Round(*earned* / *total* · 100), computed by the 8087 at 64-bit precision and rounded to the nearest
 integer, ties to even (FISTP, 1128:11d8): 23 of 40 gives 58, 59 of 200 gives 29 (the quotient is
-29.4999…), 1 of 8 gives 12 **[code]**. It is stored per exercise in the student's results, where 200
+29.4999…), 1 of 8 gives 12 **[code]**. Observed in Symetria (3 points, `/W/` 2, one question): right
+at once 100 %, wrong then right 33 %, wrong twice 0 %, each shown as "Poprzedni wynik" and "Wynik"
+**[obs]**. It is stored per exercise in the student's results, where 200
 means "not done" (M6). A total of 0 divides 0 by 0, which the original does not guard
 **[unconfirmed what happens]**.
 

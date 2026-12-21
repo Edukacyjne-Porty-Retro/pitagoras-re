@@ -1,0 +1,29 @@
+# Answers a Symetria exercise wrongly twice (docs/answers.md#points-and-score): confirm the student
+# and Zakres, open Symetria and its first set, click into the answer field ("Odpowiedź") so it has
+# the keyboard, type 9 and press its OK button: "źle!" and 1 point left (/W/ 2); then again:
+# "Bardzo źle!", the exercise ends and the chooser shows "Poprzedni wynik: 0 %".
+click 421 475
+sleep 6
+click 60 100
+sleep 4
+click 287 427
+sleep 5
+dclick 163 513
+sleep 8
+key Return
+sleep 12
+click 750 570
+type 9
+click 898 479
+sleep 4
+shot work/answer-1.png
+key Return
+sleep 3
+click 750 570
+type 9
+click 898 479
+sleep 4
+shot work/answer-2.png
+key Return
+sleep 6
+shot work/answer-3.png
