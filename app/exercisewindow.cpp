@@ -25,10 +25,15 @@ namespace {
 // Geometry of the original (docs/ui.md#the-exercise-window), relative to the parent's client area.
 constexpr QSize kClient(631, 569);
 constexpr QRect kWork(0, 37, 631, 532);
-constexpr QRect kQuestion(14, 14, 421, 105);
+// Pytanie is at 14,14, sized to its text: the widest line's right edge + 85 by the last line's
+// bottom + 35 [code 1030:afce; obs: 421 x 105 on 7SYM-01 #4, 410 x 125 on FU-PW-07]. Wskazówki is
+// 447 wide, 12 pixels below Pytanie, its bottom at 537 [obs: the same two exercises].
+constexpr QPoint kQuestion(14, 14);
+constexpr int kQuestionRight = 85, kQuestionBottom = 35;
 constexpr QRect kAnswer(222, 259, 395, 190);
-constexpr QRect kHints(14, 131, 447, 406);
+constexpr int kHintsLeft = 14, kHintsWidth = 447, kHintsGap = 12, kHintsBottom = 537;
 constexpr QPoint kPictures(34, 54);
+constexpr QPoint kHintPictures(24, 24);  // [obs: FU-PW-07]
 const QColor kWorkColor(153, 167, 201);  // [obs]
 // The points box: grey, white bold text that may run past its right edge [obs].
 constexpr QRect kPointsBox(461, 1, 156, 32);
@@ -37,9 +42,12 @@ constexpr QRect kPointsBox(461, 1, 156, 32);
 // is 30, below the caption, as in the picture pane [obs: capitals 36 pixels below the client top].
 constexpr int kPageLeft = 10;
 constexpr int kQuestionTop = 30;
-// The hints page (a child of the hints window at 5,55, 389 × 328 with a horizontal scroll bar)
-// starts its first line at 2, as the viewer's traced hint pages do.
-constexpr QRect kHintsPage(5, 55, 389, 328);
+// The hints page (a child of the hints window at 5,55, 389 wide and 70 less high than the client,
+// with a horizontal scroll bar) starts its first line at 2, as the viewer's traced hint pages do.
+// The page's down arrow is 47 above the client's bottom [obs: client 398 high: page 328, arrow at
+// 351; 378: 308, 331].
+constexpr QPoint kHintsPage(5, 55);
+constexpr int kHintsPageWidth = 389, kHintsPageLess = 70, kHintsDownLess = 47;
 constexpr int kHintsTop = 2;
 constexpr int kLineStep = 20;  // what one click on the page's arrows scrolls [unconfirmed]
 
@@ -88,10 +96,11 @@ void lines(QPainter& p, const QRect& r, const QColor& tl, const QColor& br)
 }
 
 ui::BitmapButton* bitmapButton(const ExeResources& res, const QString& up, const QString& down, QWidget* parent,
-                               QPoint at)
+                               QPoint at, const char* tip = nullptr)
 {
     auto* b = new ui::BitmapButton(res.bitmap(up), res.bitmap(down), parent, ui::kBorder);
     b->move(at);
+    if (tip) b->setTip(QString::fromUtf8(tip));
     return b;
 }
 
@@ -224,11 +233,13 @@ AnswerEditor::AnswerEditor(const PageFonts& fonts, const ExeResources& res, QWid
     setFocusPolicy(Qt::StrongFocus);
     resize(389, 184);
     // The keys: 22 × 22 at y 25 (docs/ui.md); the symbol keys send characters (1070:034a-046a).
+    // Their tips [code 1070:3a4d; the symbol keys' from the string[18] table DS:20be].
     struct Key {
         int x;
         const char* up;
         const char* down;
         std::function<void(AnswerEditor*)> act;
+        const char* tip;
     };
     auto send = [](unsigned char c) {
         return [c](AnswerEditor* e) {
@@ -236,21 +247,21 @@ AnswerEditor::AnswerEditor(const PageFonts& fonts, const ExeResources& res, QWid
         };
     };
     const Key keys[] = {
-        {10, "FRAC1", "FRAC2", [](AnswerEditor* e) { if (!e->field_.fraction()) QApplication::beep(); }},
-        {36, "SQRT1", "SQRT2", [](AnswerEditor* e) { if (!e->field_.root()) QApplication::beep(); }},
-        {62, "PT1", "PT2", send('^')},
-        {90, "D25001", "D25101", send('p')},
-        {115, "D25002", "D25102", send('i')},
-        {140, "D25003", "D25103", send('U')},
-        {165, "D25004", "D25104", send('o')},
-        {190, "D25005", "D25105", send('d')},
-        {215, "D25006", "D25106", send('g')},
-        {240, "D25007", "D25107", send('T')},
-        {265, "D25008", "D25108", send('N')},
-        {291, "CLEAR1", "CLEAR2", [](AnswerEditor* e) { e->field_.clear(); }},
+        {10, "FRAC1", "FRAC2", [](AnswerEditor* e) { if (!e->field_.fraction()) QApplication::beep(); }, "wstaw ułamek"},
+        {36, "SQRT1", "SQRT2", [](AnswerEditor* e) { if (!e->field_.root()) QApplication::beep(); }, "wstaw pierwiastek"},
+        {62, "PT1", "PT2", send('^'), "wstaw potęgę"},
+        {90, "D25001", "D25101", send('p'), "liczba pi"},
+        {115, "D25002", "D25102", send('i'), "nieskończoność"},
+        {140, "D25003", "D25103", send('U'), "suma zbiorów"},
+        {165, "D25004", "D25104", send('o'), "zbiór pusty"},
+        {190, "D25005", "D25105", send('d'), "mniejszy lub równy"},
+        {215, "D25006", "D25106", send('g'), "większy lub równy"},
+        {240, "D25007", "D25107", send('T'), "Tak"},
+        {265, "D25008", "D25108", send('N'), "Nie"},
+        {291, "CLEAR1", "CLEAR2", [](AnswerEditor* e) { e->field_.clear(); }, "wyczyść"},
     };
     for (const Key& k : keys) {
-        auto* b = bitmapButton(res, QString::fromLatin1(k.up), QString::fromLatin1(k.down), this, QPoint(k.x, 25));
+        auto* b = bitmapButton(res, QString::fromLatin1(k.up), QString::fromLatin1(k.down), this, QPoint(k.x, 25), k.tip);
         keys_.push_back(b);
         const auto act = k.act;
         connect(b, &QAbstractButton::clicked, this, [this, act] {
@@ -258,11 +269,12 @@ AnswerEditor::AnswerEditor(const PageFonts& fonts, const ExeResources& res, QWid
             changed();
         });
     }
-    auto* ok = bitmapButton(res, QStringLiteral("GOK1"), QStringLiteral("GOK2"), this, QPoint(320, 25));
+    auto* ok = bitmapButton(res, QStringLiteral("GOK1"), QStringLiteral("GOK2"), this, QPoint(320, 25), "potwierdź odpowiedź");
     connect(ok, &QAbstractButton::clicked, this, &AnswerEditor::submitted);
     auto* help = new ui::BitmapButton(res.bitmap(QStringLiteral("MBTHELP")), res.bitmap(QStringLiteral("MBTHELP2")), this,
                                       ui::kBorder);
     help->move(360, 24);
+    help->setTip(QStringLiteral("Pomoc"));
     connect(help, &QAbstractButton::clicked, this, &AnswerEditor::helpRequested);
 
     blink_.setInterval(500);  // the caret's rate [unconfirmed]
@@ -383,36 +395,42 @@ private:
 HintsWindow::HintsWindow(const PageFonts& fonts, const ExeResources& res, QWidget* parent)
     : InnerWindow(QString::fromUtf8("Wskazówki"), 4, parent), fonts_(fonts)
 {
-    resize(kHints.size());
     const QPoint c = clientRect().topLeft();
     button_ = new ui::PushButton(QString::fromUtf8("Wskazówka"), this);
     button_->setGeometry(QRect(c + QPoint(5, 25), QSize(110, 24)));
     connect(button_, &QAbstractButton::clicked, this, &HintsWindow::hintRequested);
     page_ = new Page(fonts, this);
-    page_->setGeometry(kHintsPage.translated(c));
     hbar_ = new QScrollBar(Qt::Horizontal, page_);
-    hbar_->setGeometry(1, page_->height() - 18, page_->width() - 2, 17);
     hbar_->setRange(0, 0);
     connect(hbar_, &QScrollBar::valueChanged, this, [this](int v) {
         page_->dx = v;
         page_->update();
     });
-    auto* up = bitmapButton(res, QStringLiteral("SC_UP1"), QStringLiteral("SC_UP2"), this, c + QPoint(404, 55));
-    auto* down = bitmapButton(res, QStringLiteral("SC_DOWN1"), QStringLiteral("SC_DOWN2"), this, c + QPoint(404, 351));
-    connect(up, &QAbstractButton::clicked, this, [this] {
+    up_ = bitmapButton(res, QStringLiteral("SC_UP1"), QStringLiteral("SC_UP2"), this, c + QPoint(404, 55));
+    down_ = bitmapButton(res, QStringLiteral("SC_DOWN1"), QStringLiteral("SC_DOWN2"), this, c);
+    connect(up_, &QAbstractButton::clicked, this, [this] {
         page_->dy = std::max(0, page_->dy - kLineStep);
         page_->update();
     });
-    connect(down, &QAbstractButton::clicked, this, [this] {
+    connect(down_, &QAbstractButton::clicked, this, [this] {
         page_->dy += kLineStep;
         page_->update();
     });
 }
 
+void HintsWindow::resizeEvent(QResizeEvent* e)
+{
+    InnerWindow::resizeEvent(e);
+    const QRect c = clientRect();
+    page_->setGeometry(QRect(c.topLeft() + kHintsPage, QSize(kHintsPageWidth, c.height() - kHintsPageLess)));
+    hbar_->setGeometry(1, page_->height() - 18, page_->width() - 2, 17);
+    down_->move(c.topLeft() + QPoint(404, c.height() - kHintsDownLess));
+}
+
 void HintsWindow::paintClient(QPainter& p)
 {
     InnerWindow::paintClient(p);
-    ui::sunken(p, kHintsPage);  // around the page [obs]
+    ui::sunken(p, page_->geometry().translated(-clientRect().topLeft()));  // around the page [obs]
 }
 
 void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
@@ -420,12 +438,18 @@ void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
     page_->ops.clear();
     page_->dx = page_->dy = 0;
     hbar_->setValue(0);
+    pictures_.clear();
     const std::size_t shown = paging && revealed < paging->shown.size() ? paging->shown[revealed] : 0;
     if (paging && shown > 0) {
         const pit::Lines block(paging->lines.begin(), paging->lines.begin() + static_cast<std::ptrdiff_t>(shown));
+        // Without `\inside` the help's picture lines go to the hint pictures (render.md#hint-pictures).
+        const bool inside = std::any_of(paging->lines.begin(), paging->lines.end(), [](const std::string& l) {
+            return pit::classify(l).cls == pit::LineClass::Inside;
+        });
         pit::Rgb color;
-        const int width = kHintsPage.width();
-        int y = layoutBlock(block, kHintsTop, fonts_, page_->ops, color, pit::PictureAdvance::Window, kPageLeft, width);
+        const int width = kHintsPageWidth;
+        int y = layoutBlock(block, kHintsTop, fonts_, page_->ops, color, pit::PictureAdvance::Window, kPageLeft, width,
+                            inside ? nullptr : &pictures_);
         // The rule where the next page would start (render.md#text-lines, the [NX] row).
         if (pit::classify(block.back()).cls != pit::LineClass::Page) pageRule(y, page_->ops, width);
     }
@@ -470,29 +494,37 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
     work_->setPalette(pal);
 
     hints_ = new HintsWindow(*fonts_, res, work_);
-    hints_->move(kHints.topLeft());
     hints_->hide();
+    hintPictures_ = new PageWindow(QString::fromUtf8("Wskazówki - rysunki"), *fonts_, work_);
+    hintPictures_->move(kHintPictures);
+    hintPictures_->hide();
     pictures_ = new PageWindow(QStringLiteral("Obrazki"), *fonts_, work_);
     pictures_->move(kPictures);
     pictures_->hide();
     question_ = new PageWindow(QStringLiteral("Pytanie"), *fonts_, work_);
-    question_->setGeometry(kQuestion);
+    question_->move(kQuestion);
     question_->setLeftRule(true);
     answer_ = new AnswerWindow(*fonts_, res, work_);
     answer_->move(kAnswer.topLeft());
 
     // The toolbar, left to right (docs/ui.md): question, answer, pictures, hints, hint pictures,
     // list, drawing, next, previous, leave, help. The B bitmap is the pressed or open state.
+    // Their tips [code ExerciseWin_Init 1030:e6ec-ef2c]; MBT4 says "Rozwiązanie zadania" in a mode
+    // the port does not have yet (M6).
     const char* names[] = {"MBT9", "MBT5", "MBT6", "MBT4", "MBT10", "MBT7", "MBT8", "MBT3", "MBT2", "MBT1"};
+    const char* tips[] = {"Pytanie", "Odpowiedź", "Rysunki", "Wskazówki", "Rysunki do wskazówek",
+                          "Notes", "Edytor rysunków", "Następny", "Poprzedni", "Wyjście"};
     for (int k = 0; k < 10; ++k) {
         const QString n = QString::fromLatin1(names[k]);
-        tools_.push_back(bitmapButton(res, n + u'A', n + u'B', this, QPoint(5 + 30 * k, 5)));
+        tools_.push_back(bitmapButton(res, n + u'A', n + u'B', this, QPoint(5 + 30 * k, 5), tips[k]));
     }
-    tools_.push_back(bitmapButton(res, QStringLiteral("MBTHELP"), QStringLiteral("MBTHELP2"), this, QPoint(306, 5)));
+    tools_.push_back(
+        bitmapButton(res, QStringLiteral("MBTHELP"), QStringLiteral("MBTHELP2"), this, QPoint(306, 5), "Pomoc"));
     // Buttons 1-4 open their window and bring it to the front; the window opened last has its button
     // framed in red (Odpowiedź when the exercise opens) [obs]. A window closes with its caption's
     // button; whether a second click on the toolbar closes it is [unconfirmed].
-    const std::pair<int, InnerWindow*> opens[] = {{0, question_}, {1, answer_}, {2, pictures_}, {3, hints_}};
+    const std::pair<int, InnerWindow*> opens[] = {
+        {0, question_}, {1, answer_}, {2, pictures_}, {3, hints_}, {4, hintPictures_}};
     for (const auto& [k, w] : opens) {
         InnerWindow* target = w;
         const int index = k;
@@ -502,7 +534,8 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
             if (active_ == index) setActive(-1);
         });
     }
-    tools_[4]->setEnabled(false);  // the hint pictures ("Wskazówki - rysunki") are not ported yet
+    // Notes (MBT7) and the picture editor (MBT8) are tools of the main window's menus (M6); their
+    // buttons do nothing yet. Help (MBTHELP) opens PIT.HLP, also M6.
     // Next and previous question; greyed at the ends (a one-question exercise has both greyed) [obs].
     connect(tools_[7], &QAbstractButton::clicked, this, [this] {
         if (current_ + 1 < score_.questions()) showQuestion(current_ + 1);
@@ -560,11 +593,15 @@ void ExerciseWindow::showQuestion(int q)
 
     std::vector<pit::DrawOp> ops;
     pit::Rgb color;
-    const int width = kQuestion.width() - 8;
-    if (qq.text) layoutBlock(*qq.text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft, width);
+    int bottom = kQuestionTop;
+    if (qq.text) bottom = layoutBlock(*qq.text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft);
+    question_->resize(opsRight(ops, *fonts_) + kQuestionRight, bottom + kQuestionBottom);
     question_->setOps(std::move(ops));
+    const int hintsTop = question_->geometry().bottom() + 1 + kHintsGap;
+    hints_->setGeometry(kHintsLeft, hintsTop, kHintsWidth, kHintsBottom - hintsTop);
 
     hints_->show(&paging_[static_cast<std::size_t>(q)], revealed_[static_cast<std::size_t>(q)]);
+    syncHintPictures(false);
 
     // The picture pane: its size comes from its picture (render.md#the-picture-pane); without
     // pictures the button shows MBT6C and does nothing.
@@ -644,7 +681,33 @@ void ExerciseWindow::revealHint()
     score_.hint_shown(current_, pg.costs[revealed_[q]]);
     ++revealed_[q];
     hints_->show(&pg, revealed_[q]);
+    syncHintPictures(true);
     update();
+}
+
+void ExerciseWindow::syncHintPictures(bool reveal)
+{
+    // More than two collected picture lines enable MBT10; a reveal that leaves them shows the window
+    // without moving the red frame [obs: FU-PW-07, the fifth page; code 1030:0816]. Sized as the
+    // picture pane [code 1030:a39a]. What a question change does to an open window is [unconfirmed].
+    const std::vector<std::string>& lines = hints_->pictures();
+    const bool any = lines.size() > 2;
+    tools_[4]->setEnabled(any);
+    if (!any) {
+        if (hintPictures_->isVisible()) {
+            hintPictures_->hide();
+            if (active_ == 4) setActive(-1);
+        }
+        return;
+    }
+    std::vector<pit::DrawOp> ops;
+    const pit::PaneSize size = pit::layout_pane(lines, *fonts_, &ops);
+    hintPictures_->resize(size.width, size.height);
+    hintPictures_->setOps(std::move(ops));
+    if (reveal) {
+        hintPictures_->show();
+        hintPictures_->raise();
+    }
 }
 
 void ExerciseWindow::end(pit::ExerciseEnd e)

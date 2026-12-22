@@ -167,6 +167,23 @@ right if the two `Real`s are equal, bit for bit. So `2/4` matches `1/2`, but `0.
 
 If no *C*ₖ matches, the answer is wrong.
 
+### The three interval answers
+
+Typed through the formula editor in the original under Wine, they behave as the port predicts
+(`pit-tool check`) **[obs: work/m5i, the exercise compared by its question text, since the chooser's
+pick is random]**:
+
+- **FU-LO-10 #2** (`PIT-L3.RES`, answer `<3/2,4)`): cannot be answered right. *C*₁ has no `(`, so a
+  typed `/` deletes every bracket from *U*; `<3/2`, Right, `,4)` and `<1.5,4)` were both "źle!",
+  the points went 12 → 9 → 6 and closing gave "Ocena za zadanie - niedostateczny".
+- **KWA5 #1** (`PIT-LM.RES`): `<-2,1/2`, Right, `)` is "źle!" (the `/` rule again); `<-2,0.5)` is
+  "Odpowiedź poprawna".
+- **WYK7 #0**, question 6: `(2/3`, Right, `,1)` is "źle!"; `<2/3`, Right, `,1>` is "Odpowiedź
+  poprawna", and the window goes on to the first question not yet done, with an empty field.
+
+The `/` key leaves the cursor in the denominator, so Right is needed before the rest; ‹ and › are
+≤ and ≥.
+
 A correct answer that is a bare `p` reads as 0 (`P` is no number or function), so with `\evaluate`
 any typed answer worth 0 matches it, `0` included **[obs: the first exercise of AN-FP-03, "Odpowiedź
 poprawna" for `0`]**. The content's answer `p` in AN-FP-03 is meant as π; the original accepts π

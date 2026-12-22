@@ -18,7 +18,12 @@ std::optional<pit::Rgb> parseColor(const std::string& line);
 int pageRule(int y, std::vector<pit::DrawOp>& ops, int width = 640);
 
 // Lays out a block of text lines and pictures (docs/render.md); returns the y after it. Text lines
-// start at x = left (10 on every page of the original, render.md#text-lines).
+// start at x = left (10 on every page of the original, render.md#text-lines). With `collect`, picture
+// lines are not drawn but appended to it and take no height: a hint page without `\inside` hands
+// them to the hint pictures window (render.md#hint-pictures).
 int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
                 pit::Rgb& color, pit::PictureAdvance advance = pit::PictureAdvance::Window, int left = 10,
-                int width = 640);
+                int width = 640, std::vector<std::string>* collect = nullptr);
+
+// The rightmost pixel x reached by the text and line operations (for windows sized to their text).
+int opsRight(const std::vector<pit::DrawOp>& ops, const pit::FontMetrics& m);

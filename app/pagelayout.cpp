@@ -1,5 +1,7 @@
 #include "pagelayout.hpp"
 
+#include <algorithm>
+
 #include <QtGlobal>
 
 #include <utility>
@@ -35,7 +37,7 @@ int pageRule(int y, std::vector<pit::DrawOp>& ops, int width)
 }
 
 int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
-                pit::Rgb& color, pit::PictureAdvance advance, int left, int width)
+                pit::Rgb& color, pit::PictureAdvance advance, int left, int width, std::vector<std::string>* collect)
 {
     std::vector<std::string> picture;
     bool drewPicture = false;
@@ -48,7 +50,7 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
     for (const auto& line : lines) {
         const pit::Classified c = pit::classify(line);
         if (c.cls == pit::LineClass::Picture) {
-            picture.push_back(line);
+            (collect ? *collect : picture).push_back(line);
             continue;
         }
         flushPicture();
@@ -78,4 +80,19 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
     }
     flushPicture();
     return y;
+}
+
+int opsRight(const std::vector<pit::DrawOp>& ops, const pit::FontMetrics& m)
+{
+    int right = 0;
+    for (const pit::DrawOp& op : ops) {
+        if (op.kind == pit::DrawOp::Kind::Text && op.points.size() >= 2) {
+            int x = op.points[0];
+            for (const char c : op.text) x += m.width(op.font, static_cast<unsigned char>(c));
+            right = std::max(right, x);
+        } else if (op.kind == pit::DrawOp::Kind::Polyline) {
+            for (std::size_t i = 0; i + 1 < op.points.size(); i += 2) right = std::max(right, op.points[i]);
+        }
+    }
+    return right;
 }

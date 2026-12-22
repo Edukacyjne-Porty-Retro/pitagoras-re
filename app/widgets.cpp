@@ -1,7 +1,10 @@
 #include "widgets.hpp"
 
+#include <QCursor>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QPainter>
+#include <QPointer>
 
 namespace ui {
 
@@ -78,6 +81,89 @@ BitmapButton::BitmapButton(QImage up, QImage down, QWidget* parent, QColor borde
 {
     setFocusPolicy(Qt::NoFocus);
     setImages(std::move(up), std::move(down));
+    tipTimer_.setSingleShot(true);
+    tipTimer_.setInterval(504);  // SetTimer 0x113 [code 10a0:57f3]
+    connect(&tipTimer_, &QTimer::timeout, this, [this] {
+        if (isEnabled() && underMouse() && !tip_.isEmpty()) showTip(tip_, QCursor::pos());
+    });
+}
+
+void BitmapButton::enterEvent(QEnterEvent* e)
+{
+    tipTimer_.start();
+    QAbstractButton::enterEvent(e);
+}
+
+void BitmapButton::leaveEvent(QEvent* e)
+{
+    tipTimer_.stop();
+    hideTip();
+    QAbstractButton::leaveEvent(e);
+}
+
+namespace {
+
+// The tip window [code 10a0:16fb]: WS_POPUP | WS_BORDER, GetTextExtent + 10 wide and 18 high, its
+// font CreateFont(16, 6, ..., "Arial CE") [code 1000:63aa]; Arial at 14 pixels has that 16-pixel
+// cell, and the width 6 is its average character width, so the font is stretched to it. Text 5
+// pixels from the outer left edge [obs: "wstaw potęgę", 89 x 18].
+QFont tipFont()
+{
+    QFont f = ui::font(14);
+    const int avg = QFontMetrics(f).averageCharWidth();
+    if (avg > 0) f.setStretch(qBound(50, 600 / avg, 200));
+    return f;
+}
+
+class TipWindow : public QWidget {
+public:
+    TipWindow() : QWidget(nullptr, Qt::ToolTip | Qt::FramelessWindowHint) { setAttribute(Qt::WA_ShowWithoutActivating); }
+    void setText(const QString& t)
+    {
+        text_ = t;
+        const QFontMetrics fm(tipFont());
+        resize(fm.horizontalAdvance(t) + 10, 18);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), QColor(255, 255, 0));
+        p.setPen(kBorder);
+        p.drawRect(rect().adjusted(0, 0, -1, -1));
+        p.setPen(Qt::black);
+        p.setFont(tipFont());
+        const QFontMetrics fm(p.font());
+        p.drawText(5, 1 + fm.ascent(), text_);
+    }
+
+private:
+    QString text_;
+};
+
+QPointer<TipWindow> tipWindow;
+
+}  // namespace
+
+void showTip(const QString& text, const QPoint& globalPointer)
+{
+    if (!tipWindow) tipWindow = new TipWindow;
+    tipWindow->setText(text);
+    tipWindow->move(globalPointer + QPoint(7, 7));
+    tipWindow->show();
+    tipWindow->raise();
+}
+
+QWidget* tipWidget()
+{
+    return tipWindow;
+}
+
+void hideTip()
+{
+    if (tipWindow) tipWindow->hide();
 }
 
 QImage dotted(const QImage& img)

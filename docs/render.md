@@ -89,7 +89,7 @@ Other line classes and their effect on y **[code]**:
 | `.ex code` | Sent to the parent window (message 0x709), then the line is emptied and goes on as an empty text line: it takes a line (20 px) **[code 1030:4b2b–4bd1; obs: the textbook page starts one line down]**. |
 | `.bankpic`, `.respic`, `.controlpic` | The bitmap is loaded, then the line is emptied the same way and takes a line **[code 1030:4bd1–4c96]**; unused in the content. |
 | `\inside` | Takes a line (20 px) before the picture block it starts **[obs: relay trace of the textbook, the block's line top is 20 px below the line above]**; that a lone `\inside` (hints, followed by text or `\lose`) does the same is **[unconfirmed]**. |
-| picture lines | Collected for the [picture pane](#the-picture-pane), or with `\inside` drawn in place ([pictures](#pictures)). |
+| picture lines | Without `\inside`, collected for the [hint pictures](#hint-pictures) and take no height; with it drawn in place ([pictures](#pictures)). |
 | empty line right after a drawn picture | Takes no height **[obs: textbook topics Trojkat and Nierownosci, relay trace]**. A text line there takes its usual height (Funkcja_liniowa). Which code does this is not found yet. |
 
 ## Maths
@@ -354,6 +354,25 @@ area ([ui.md](ui.md#the-exercise-window)) **[obs]**. Cut from a screenshot at th
 original's client matches the port's `--pane` image at offset 0,0 except for 273 pixels of digit
 rasterisation **[obs]**. GDI draws the page text without antialiasing; drawn aliased, the port's pane
 differs in 42 pixels and the chooser's preview text in none **[obs]**.
+
+### Hint pictures
+
+On a page whose help has no `\inside`, a line that starts with `\` and reaches the end of the
+paint's command checks (so not a colour, page or other handled command) and contains none of
+`\cr`, `\cls`, `\lose` is appended to a list at page +0x93 instead of being drawn
+[code TextPage_Paint 1030:559f → 5a5b–5abb, strings 1030:4613]; the list is emptied at the start of
+every paint [code 1030:4655]. `\textcolor` lines in a picture run go to the list too: the labels of
+FU-PW-07's picture are blue in the window **[obs]**.
+
+When the list has more than two lines and a flag (+0xb4) is set, the exercise window shows the
+hint pictures window "Wskazówki - rysunki" (DS:1905; made at 1030:ec7c, class constructor
+1030:a2e7), enables MBT10, copies the list to it and, when the count changed, sizes it as the
+[picture pane](#the-picture-pane) [code 1030:0816, 1030:a39a]. On FU-PW-07 it appeared by itself
+after the fifth Wskazówka click, the page that holds the 17 picture lines, at 24,24 in the work
+area, 204 × 475, with the red frame left on the hints button **[obs]**; the port computes the same
+size. What sets +0xb4 is not found; the port shows the window after a reveal that leaves more than
+two lines, and on a question change only updates it and MBT10 **[unconfirmed]**. 129 help blocks
+have picture lines without `\inside` **[data]**.
 
 ### Function plots
 

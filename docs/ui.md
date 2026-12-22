@@ -172,15 +172,21 @@ Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 
 - Toolbar: eleven bitmap buttons 24 × 24 at *x* = 5, 35, 65, … , 275 (step 30) and 306 (25 wide), all
   at *y* 5, with a 158 border. Left to right, bitmaps MBT9 (P, the question), MBT5 (x=?, the answer),
   MBT6 (axes, the picture pane; MBT6C when the question has none), MBT4 (?, the hints), MBT10 (?△,
-  the hint pictures), MBT7 (a list), MBT8 (△●, drawing), MBT3 (▶▶, next question), MBT2 (◀◀,
+  the hint pictures), MBT7 (a list, Notes), MBT8 (△●, the picture editor), MBT3 (▶▶, next question), MBT2 (◀◀,
   previous), MBT1 (door, leave), MBTHELP **[obs]**. The A bitmap is the normal state and the B
   bitmap shows only while a button is held; an open window does not keep its button down **[obs]**.
   The button of the window opened last is framed by a red rectangle one pixel outside it (x=? when
   the exercise opens, ? after opening the hints, the axes after opening the pane) **[obs]**. A
   disabled button shows its A bitmap with every pixel that is neither white nor face grey kept only
   where *x* + *y* is even (face grey elsewhere): ▶▶ and ◀◀ in a one-question exercise, ?△ when there
-  are no hint pictures **[obs]**. What MBT7 and MBT8 open, and whether a second click on an open
-  window's button closes it, is **[unconfirmed]**; the port opens and raises.
+  are no hint pictures **[obs]**. Whether a second click on an open window's button closes it is
+  **[unconfirmed]**; the port opens and raises.
+- Tips [code ExerciseWin_Init 1030:e6ec–ef2c, strings in DS]: "Pytanie", "Odpowiedź", "Rysunki"
+  (two variants), "Wskazówki" (or "Rozwiązanie zadania" in another mode, chosen by fields +0x9b and
+  +0xb0), "Rysunki do wskazówek", "Notes", "Edytor rysunków", "Następny", "Poprzedni", "Wyjście",
+  "Pomoc". So MBT7 opens the notes and MBT8 the picture editor, the main window's Notes and drawing
+  tools **[data: the tips]**; both are M6 in the port, whose buttons do nothing yet. The book
+  (MBTHELP, and F1 in the answer field) opens PIT.HLP, also M6.
 - The points box "Zadanie za *N* pkt. / Do uzyskania *N* pkt." is painted: a grey (128) rectangle at
   461,1, 156 × 32, then the two lines in white bold Arial (17 px in the port) from *x* 472, capitals
   from *y* 3 and 20, each drawn opaque on the same grey (the second line's background covers the
@@ -190,13 +196,22 @@ Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 
 
 | Inner window | Rectangle in the work area | Children (relative to its client) |
 |---|---|---|
-| Pytanie | 14,14 421 × 105 | caption −1,−1 414 × 20 |
+| Pytanie | 14,14, sized to its text (421 × 105 for 7SYM-01 #4, 410 × 125 for FU-PW-07) | caption −1,−1 (width − 7) × 20 |
 | Odpowiedź (window text "MathEdit") | 222,259 395 × 190, client offset 3,3 | caption −1,−1 395 × 20; twelve keys 22 × 22 at *y* 25, *x* = 10, 36, 62, 90, 115, 140, 165, 190, 215, 240, 265, 291 (fraction, root, power, π, ∞, ∪, ∅, ‹, ›, T, N, C, by the screenshot); OK 320,25 32 × 22; the book (help) 360,24 25 × 24 |
-| Wskazówki | 14,131 447 × 406 | caption −1,−1 440 × 20; Wskazówka (button 350) 5,25 110 × 24; page 5,55 389 × 328; scroll arrows 404,55 and 404,351, 22 × 32 |
+| Wskazówki | 14, 12 below Pytanie (131 for 7SYM-01, 151 for FU-PW-07), 447 wide, bottom at 537 | caption −1,−1 440 × 20; Wskazówka (button 350) 5,25 110 × 24; page 5,55 389 wide, 70 less high than the client (328, 308); scroll arrows 404,55 and 404,(client height − 47), 22 × 32 |
 | Obrazki | 34,54 505 × 405 for 7SYM-01 | caption −1,−1 498 × 20 |
+| Wskazówki - rysunki | 24,24 204 × 475 for FU-PW-07 | caption −1,−1 197 × 20 |
 
 The picture pane's outer size is computed from its picture ([render.md](render.md#the-picture-pane));
-its client area is that less 8 in each direction (497 × 397 here).
+its client area is that less 8 in each direction (497 × 397 here). The hint pictures window is sized
+the same way [code 1030:a39a] ([render.md](render.md#hint-pictures)).
+
+Pytanie's size comes from its text [code 1030:afce, run when the window is made and when the
+question or its text changes]: each line is measured from *x* 10 (text with GetTextExtent, `$…$`
+with the maths measurer) and the window is the widest line's right edge + 85 wide; the line tops
+start at 30 and the window is the last line's bottom + 35 high. Wskazówki follows it: 12 pixels
+below, down to 537 **[obs: the two exercises in the table]**. The port measures with its own
+layout; with this machine's Arial it gives 413 × 125 for FU-PW-07's 410 × 125 **[obs]**.
 
 Details of the inner windows **[obs]**:
 
@@ -212,6 +227,27 @@ Details of the inner windows **[obs]**:
   the bottom right) drawn by the hints window; below it the horizontal scroll bar. After the last
   page the down arrow shows SC_RED (red) instead of SC_DOWN1; when is **[unconfirmed]**.
 - The Wskazówka button is disabled after the last page (grey embossed text).
+
+### Tips
+
+A bitmap button with a tip [class constructor 10a0:5470: parent, x, y, w, h, two bitmaps, id, text
+at +0x18d] starts a 504 ms timer (SetTimer 0x113) when the pointer enters it and captures the mouse
+[code 10a0:57f3]. When the timer fires with the pointer still inside, the tip window is made
+[code 10a0:566d → 10a0:1421], unless the button is disabled (+0x116) or the text is empty. It shows
+once per entry; leaving resets it **[obs]**.
+
+The tip window [code 10a0:16fb] has style WS_POPUP | WS_VISIBLE | WS_BORDER, sits at the cursor
++ (7, 7) and is the text's GetTextExtent + 10 wide and 18 high, in the font
+CreateFont(16, 6, weight 0, charset 1, "Arial CE") made at start-up (DS:402a, 1000:63aa). Seen for
+"wstaw potęgę" with the pointer at 637,480 **[obs]**: outer 644,487 89 × 18, a 1-pixel (158) border,
+yellow (255, 255, 0) fill, black text whose ink starts 5 from the outer left, 't' top 4 from the outer
+top. That Wine run had no Arial (no `PIT_FONTS`); the port draws Arial at 14 pixels (the 16-pixel
+cell) and makes the tip 95 wide, so the width is **[unconfirmed]**.
+
+Answer field tips [code 1070:3a4d]: "wstaw ułamek", "wstaw pierwiastek", "wstaw potęgę", then the
+eight symbol keys' from a string[18] table at DS:20be ("liczba pi", "nieskończoność", "suma
+zbiorów", "zbiór pusty", "mniejszy lub równy", "większy lub równy", "Tak", "Nie"), "wyczyść", OK
+"potwierdź odpowiedź" (seen under Wine), the book "Pomoc".
 
 A verdict ("źle!") is a standard message box titled "Informacja" (warning icon, OK), placed by
 Windows; the port draws its own.

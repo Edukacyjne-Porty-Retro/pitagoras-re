@@ -206,6 +206,25 @@ Rules in [answers.md](answers.md).
   (stops, lowercase variables, the YES_B/NO_B bitmaps; strings DS:2592 `yes_b`, DS:2598 `no_b`).
   Rules in `answers.md#the-answer-field`.
 
+## Exercise window, tips, hint pictures [Ghidra 1030, 10a0]
+
+- `ExerciseWin_Init` 1030:e6ec–ef2c: the toolbar buttons and their tips (strings in DS); the hint
+  pictures window "Wskazówki - rysunki" (DS:1905) made at 1030:ec7c, class constructor 1030:a2e7,
+  kept at +0xbd; MBT10 at +0x160, made disabled.
+- `ExerciseWin_SyncHintPictures` 1030:0816: shows the hint pictures window and enables MBT10 when the
+  hint page's list (+0x93, count +0x97) has more than 2 lines and +0xb4 is set; re-sizes it when the
+  count differs from +0xb2.
+- `PicturePane_Size` 1030:a39a: the picture pane's and hint pictures' first-paint sizing
+  (largest mapped x + 50, y + 60).
+- `QuestionWin_Init` 1030:9e5a and `QuestionWin_Size` 1030:afce: Pytanie's size from its text.
+- `ExerciseWin_ShowQuestion` 1030:0a44: switching questions (copies the answers to the field,
+  re-sizes Pytanie, repositions the windows).
+- `TextPage_Paint` 1030:559f → 5a5b–5abb: picture lines without `\inside` appended to +0x93.
+- `BitmapButton_Init` 10a0:5470 (tip text at +0x18d), `BitmapButton_MouseMove` 10a0:57f3 (timer
+  0x113, 504 ms), `BitmapButton_Timer` 10a0:566d, `BitmapButton_ShowTip` 10a0:1421, `ToolTip_Init`
+  10a0:16fb; the tip font DS:402a from `App_Startup` 1000:63aa.
+- `AnswerField_Init` 1070:3a4d: the answer field's keys and tips (symbol tips at DS:20be).
+
 ## Settings files
 
 - `PIT.CFG`: read at 1000:30a6, written at 1000:4ac9, eight fields (globals 1130:4142, 4104, 4105,

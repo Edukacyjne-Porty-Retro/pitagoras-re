@@ -15,6 +15,7 @@
 
 #include "exeresources.hpp"
 #include "exercisewindow.hpp"
+#include "widgets.hpp"
 #include "chooserdialog.hpp"
 #include "mainwindow.hpp"
 #include "session.hpp"
@@ -216,10 +217,24 @@ int main(int argc, char** argv)
     const QCommandLineOption typeOpt(QStringLiteral("type"),
                                      QStringLiteral("With --screen exercise: a step typed into the answer field (repeatable)."),
                                      QStringLiteral("step"));
+    const QCommandLineOption itemOpt(QStringLiteral("item"),
+                                     QStringLiteral("With --screen chooser or exercise: the list's file N (1-based) instead of the first."),
+                                     QStringLiteral("number"));
+    const QCommandLineOption revealsOpt(QStringLiteral("reveals"),
+                                        QStringLiteral("With --screen exercise: open the hints and click Wskazówka N times."),
+                                        QStringLiteral("number"));
+    const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
+                                    QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
+
+    if (cli.isSet(tipOpt)) {
+        ui::showTip(cli.value(tipOpt), QPoint(0, 0));
+        QApplication::processEvents();
+        return ui::tipWidget()->grab().save(cli.value(pngOpt)) ? 0 : 1;
+    }
 
     if (!cli.isSet(showOpt)) {
         QApplication::setOrganizationName(QStringLiteral("pitagoras-re"));
@@ -249,6 +264,7 @@ int main(int argc, char** argv)
                     chooser = std::make_unique<ChooserDialog>(session, text(it->label), it->ids, false, &main);
                     const int index = cli.isSet(questionOpt) ? cli.value(questionOpt).toInt() - 1 : -1;
                     if (cli.isSet(questionOpt)) chooser->setPreviewIndex(index);
+                    if (cli.isSet(itemOpt)) chooser->selectRow(cli.value(itemOpt).toInt() - 1);
                     w = chooser.get();
                     if (name == QStringLiteral("exercise")) {
                         // The chooser's first file, its exercise --question (1-based) or a random one.
@@ -261,10 +277,11 @@ int main(int argc, char** argv)
                             std::fputs("pitagoras: no exercise to show\n", stderr);
                             return 1;
                         }
-                        if (cli.isSet(hintOpt)) {
-                            // The hints window after one click on Wskazówka.
+                        if (cli.isSet(hintOpt) || cli.isSet(revealsOpt)) {
+                            // The hints window after one click on Wskazówka, or --reveals clicks.
                             exercise->openHints();
-                            exercise->revealHint();
+                            const int n = cli.isSet(revealsOpt) ? cli.value(revealsOpt).toInt() : 1;
+                            for (int k = 0; k < n; ++k) exercise->revealHint();
                         }
                         if (cli.isSet(paneOpt)) exercise->openPictures();
                         // --type steps: text typed into the field, or :left :right :up :down :bs :del

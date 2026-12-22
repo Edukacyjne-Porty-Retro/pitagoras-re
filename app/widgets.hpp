@@ -9,6 +9,7 @@
 #include <QFont>
 #include <QImage>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 
 class QPainter;
@@ -58,15 +59,29 @@ public:
     BitmapButton(QImage up, QImage down, QWidget* parent, QColor border = QColor());
     void setImages(QImage up, QImage down);
     void setBorder(const QColor& c);
+    // The tip shown 504 ms after the pointer enters an enabled button, once per entry, until it
+    // leaves (docs/ui.md#tooltips); empty for none.
+    void setTip(const QString& text) { tip_ = text; }
+    const QString& tip() const { return tip_; }
 
 protected:
     void paintEvent(QPaintEvent*) override;
     void changeEvent(QEvent*) override;
+    void enterEvent(QEnterEvent*) override;
+    void leaveEvent(QEvent*) override;
 
 private:
     QImage up_, down_, disabled_;
     QColor border_;
+    QString tip_;
+    QTimer tipTimer_;
 };
+
+// Shows a tip as the original's: a yellow box with a 1-pixel 158 border, black Arial text, at the
+// pointer + (7, 7); hideTip() removes it.
+void showTip(const QString& text, const QPoint& globalPointer);
+void hideTip();
+QWidget* tipWidget();  // the tip window, or null (screen tests)
 
 // A disabled button's bitmap as the exercise window shows it: white and face pixels stay, every
 // other pixel only where x + y is even, face elsewhere [obs].

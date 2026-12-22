@@ -118,16 +118,22 @@ public:
     HintsWindow(const PageFonts& fonts, const ExeResources& res, QWidget* parent);
     // paging: the question's pages; revealed: paid pages shown so far.
     void show(const pit::HintPaging* paging, std::size_t revealed);
+    // The picture lines the shown pages handed over (help without `\inside`).
+    const std::vector<std::string>& pictures() const { return pictures_; }
 
 signals:
     void hintRequested();
 
 protected:
     void paintClient(QPainter& p) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
     class Page;
     ui::PushButton* button_;
+    ui::BitmapButton* up_;
+    ui::BitmapButton* down_;
+    std::vector<std::string> pictures_;
     Page* page_;
     QScrollBar* hbar_;
     const PageFonts& fonts_;
@@ -161,6 +167,7 @@ protected:
 
 private:
     void showQuestion(int q);
+    void syncHintPictures(bool reveal);
     void open(InnerWindow* w, int tool);
     void setActive(int tool);  // the red frame; -1 for none
     void submit();
@@ -183,5 +190,6 @@ private:
     AnswerWindow* answer_ = nullptr;
     HintsWindow* hints_ = nullptr;
     PageWindow* pictures_ = nullptr;
+    PageWindow* hintPictures_ = nullptr;  // "Wskazówki - rysunki"
     std::vector<ui::BitmapButton*> tools_;
 };

@@ -28,6 +28,8 @@ public:
 
     // Picks the preview exercise with this index instead of a random one (screen tests).
     void setPreviewIndex(int index);
+    // Selects the list's row (0-based), as a click on it does (screen tests).
+    void selectRow(int row);
 
 protected:
     void paintEvent(QPaintEvent*) override;

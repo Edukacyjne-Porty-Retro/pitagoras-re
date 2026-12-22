@@ -147,10 +147,17 @@ build/cli/pit-tool type 12+3 :left :left :bs
 
 The exercise window of a topic (`--question N` fixes the exercise; `--hint` opens the hints after one
 click on Wskazówka, `--pane` the picture pane; `--type STEP`, repeatable, types into the answer field
-with the same steps plus `:pow` and `:ret`):
+with the same steps plus `:pow` and `:ret`; `--item N` takes the list's Nth file, `--reveals N` clicks
+Wskazówka N times, which opens the hint pictures when a page has them):
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen exercise --topic Symetria --question 2 --type 12+3 --png work/exercise.png
+```
+
+A button's tip, as the original draws it:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --tip 'wstaw potęgę' --png work/tip.png
 ```
 
 Run the app headless:

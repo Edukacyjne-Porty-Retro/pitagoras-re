@@ -102,6 +102,11 @@ const pit::ChooserEntry* ChooserDialog::chosen() const
     return row >= 0 && row < static_cast<int>(entries_.size()) ? &entries_[static_cast<std::size_t>(row)] : nullptr;
 }
 
+void ChooserDialog::selectRow(int row)
+{
+    if (row >= 0 && row < list_->count()) list_->setCurrentRow(row);
+}
+
 void ChooserDialog::setPreviewIndex(int index)
 {
     previewIndex_ = index;
