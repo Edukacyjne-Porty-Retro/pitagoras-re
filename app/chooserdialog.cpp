@@ -57,7 +57,8 @@ ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::
                              QWidget* parent)
     : QDialog(parent), session_(session), topic_(topic)
 {
-    setWindowTitle(QStringLiteral("Lista zadań"));
+    // "Lista przykładów" for examples [obs: work/m6x/b1.tree].
+    setWindowTitle(examples ? QString::fromUtf8("Lista przykładów") : QString::fromUtf8("Lista zadań"));
     setFixedSize(kWidth, kHeight);
     setFont(ui::font(13));
     fonts_ = std::make_unique<PageFonts>(session.folder());

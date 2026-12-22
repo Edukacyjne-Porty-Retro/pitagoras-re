@@ -7,9 +7,12 @@
 #include "session.hpp"
 #include "studentstore.hpp"
 #include "studentdialog.hpp"
+#include "textbookwindow.hpp"
 #include "topicswindow.hpp"
 #include "widgets.hpp"
 #include "zakresdialog.hpp"
+
+#include "pit/results.hpp"
 
 #include <QAction>
 #include <QCloseEvent>
@@ -21,8 +24,11 @@
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QTime>
+#include <QScreen>
 #include <QTimer>
 
+#include <algorithm>
+#include <cctype>
 #include <functional>
 
 namespace {
@@ -130,6 +136,7 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
     topics_->totals = [this](const pit::Line& group) { return store_->totals(group); };
     connect(topics_, &TopicsWindow::testOpened, this, &MainWindow::openTest);
+    connect(topics_, &TopicsWindow::textbookOpened, this, &MainWindow::openTextbook);
     store_->changed = [this] {
         refreshTests();
         topics_->update();
@@ -292,10 +299,11 @@ void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examp
         return;
     }
     if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
-    openExercise(name, *dlg.chosen());
+    openExercise(name, *dlg.chosen(), -1, examples);
 }
 
-ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index)
+ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index,
+                                         bool example)
 {
     // The exercise is chosen again, apart from the chooser's preview: the student's record of the file
     // decides (docs/results.md#the-exercise-shown).
@@ -314,9 +322,12 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
-    connect(w, &ExerciseWindow::finished, this, [this, entry, number, codes](pit::ExerciseEnd, int percent) {
-        store_->record(entry, number, percent, codes);
-    });
+    if (example)
+        w->setExample(topic);
+    else
+        connect(w, &ExerciseWindow::finished, this, [this, entry, number, codes](pit::ExerciseEnd, int percent) {
+            store_->record(entry, number, percent, codes);
+        });
     w->setAttribute(Qt::WA_DeleteOnClose);
     // At 335,115 on the screen while the main window is at 25,25 [obs].
     w->move(pos() + QPoint(310, 90));
@@ -369,5 +380,78 @@ ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& sec
     w->move(pos() + QPoint(310, 90));
     w->show();
     // The list keeps the test until it ends [obs: work/m6t/b1.png].
+    return w;
+}
+
+namespace {
+
+pit::Line foldName(pit::Line s)
+{
+    // Spaces removed and letters upper-cased, on both sides of the name comparison (1000:19a5).
+    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+    for (auto& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+}  // namespace
+
+TextbookWindow* MainWindow::openTextbook(const QString& name, const pit::Line& ids)
+{
+    // The tree's ids name the topic through PODRLS.DAT ("10=Obliczenia_liczbowe"); a node whose ids
+    // are not listed (a section) opens nothing (1000:19a5).
+    pit::Line topic;
+    for (const auto& r : session_.bankRecords("PODRLS.DAT")) {
+        if (r == "/E/") break;
+        const std::size_t eq = r.find('=');
+        if (eq == pit::Line::npos) continue;
+        pit::Line key = r.substr(0, eq), want = ids;
+        key.erase(std::remove(key.begin(), key.end(), ' '), key.end());
+        want.erase(std::remove(want.begin(), want.end(), ' '), want.end());
+        if (key != want) continue;
+        topic = r.substr(eq + 1);
+        topic.erase(std::remove(topic.begin(), topic.end(), ' '), topic.end());
+        break;
+    }
+    if (topic.empty()) return nullptr;
+    // The topic's lines in PODR.DAT, found by name (through GPOS.DAT in the original), then " ".
+    pit::Lines lines;
+    bool found = false;
+    for (const auto& [tname, tlines] : pit::parse_textbook(session_.bankRecords("PODR.DAT"))) {
+        if (foldName(tname) != foldName(topic)) continue;
+        lines = tlines;
+        found = true;
+        break;
+    }
+    if (!found) {
+        QMessageBox::information(this, QStringLiteral("Informacja"), QStringLiteral("Brak tematu."));
+        return nullptr;
+    }
+    lines.push_back(" ");
+    // A new topic replaces the open one at its place; the first opens 50 pixels from the screen's
+    // right and bottom edges, 560 wide and 240 less high than the screen (1000:19a5).
+    const QRect screen = this->screen() ? this->screen()->geometry() : QRect(0, 0, 1024, 768);
+    QPoint at(screen.right() + 1 - 560 - 50, 0);
+    const int height = screen.height() - 240;
+    at.setY(screen.bottom() + 1 - height - 50);
+    if (textbook_) {
+        at = textbook_->pos();
+        textbook_->close();
+    }
+    auto* w = new TextbookWindow(session_.folder(), res_, name, std::move(lines), this);
+    w->setAttribute(Qt::WA_DeleteOnClose);
+    // The window's frame is 4 pixels and its caption 26 more (work/m6x/a2.tree: client at 4,30).
+    w->resize(560 - 8, height - 34);
+    w->move(at);
+    connect(w, &TextbookWindow::examplesRequested, this, [this](const pit::Line& code, const QString& label) {
+        // The set's topic ids from TREE_ID.DAT, one per comma-separated code (1030:5c45).
+        const auto values = pit::topic_ids(code, session_.bankRecords("TREE_ID.DAT"));
+        const auto commas = static_cast<std::size_t>(std::count(code.begin(), code.end(), ','));
+        const std::size_t count = std::min(values.size(), commas + 1);
+        pit::Line setIds;
+        for (std::size_t k = 0; k < count; ++k) setIds += (k ? "," : "") + std::to_string(values[k]);
+        openTopic(label, setIds, true);
+    });
+    textbook_ = w;
+    w->show();
     return w;
 }

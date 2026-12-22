@@ -10,6 +10,7 @@
 #include <QAbstractButton>
 #include <QImage>
 #include <QMainWindow>
+#include <QPointer>
 
 #include <QWidget>
 
@@ -37,6 +38,7 @@ private:
 };
 
 class ExerciseWindow;
+class TextbookWindow;
 class Session;
 class StudentStore;
 class TopicsWindow;
@@ -65,7 +67,11 @@ public slots:
 public:
     // Opens an exercise of the chosen file: at random, or the one with this 0-based index among those
     // with a text. Null when the file has none.
-    ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1);
+    // With `example`, the window is in example mode (docs/textbook.md#examples) and records nothing.
+    ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1,
+                                 bool example = false);
+    // A topic of the Podręcznik tab: its name and ids (docs/textbook.md). Null when nothing opens.
+    TextbookWindow* openTextbook(const QString& name, const pit::Line& ids);
     // Opens a test of the Testy tab (docs/tests.md): exercise `row.number` of its file in test mode.
     ExerciseWindow* openTest(const pit::TestRow& row, const QString& section);
     // The Testy tab's rows for the current student and scope.
@@ -84,6 +90,7 @@ private:
     Session& session_;
     const ExeResources& res_;
     std::map<std::pair<pit::Line, pit::Line>, int> exerciseCounts_;
+    QPointer<TextbookWindow> textbook_;
     QString student_;
     std::unique_ptr<StudentStore> store_;
     bool leaving_ = false;

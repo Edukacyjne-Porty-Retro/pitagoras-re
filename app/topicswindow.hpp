@@ -68,6 +68,8 @@ public:
 signals:
     // A topic was opened: its name and ids; examples for the Przykłady button.
     void topicOpened(const QString& name, const pit::Line& ids, bool examples);
+    // A topic of the Podręcznik tab was opened: its name and ids (docs/textbook.md).
+    void textbookOpened(const QString& name, const pit::Line& ids);
     // A test not yet done was opened in the Testy tab: its row and its section's name.
     void testOpened(const pit::TestRow& row, const QString& section);
 

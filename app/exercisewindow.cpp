@@ -50,7 +50,10 @@ constexpr int kQuestionTop = 30;
 // The page's down arrow is 47 above the client's bottom [obs: client 398 high: page 328, arrow at
 // 351; 378: 308, 331].
 constexpr QPoint kHintsPage(5, 55);
-constexpr int kHintsPageWidth = 389, kHintsPageLess = 70, kHintsDownLess = 47;
+// The page is 50 narrower than the client, the arrows 35 left of its right edge (389 and 404 in
+// Wskazówki's 439, 551 and 566 in the solution window's 601) [obs: work/m6x/b2.tree].
+constexpr int kHintsPageNarrower = 50, kHintsArrowsLeft = 35, kHintsPageLess = 70, kHintsDownLess = 47;
+constexpr int kSolutionWidth = 609;  // the solution window [obs: work/m6x/b2.tree]
 constexpr int kHintsTop = 2;
 constexpr int kLineStep = 20;  // what one click on the page's arrows scrolls [unconfirmed]
 
@@ -117,6 +120,11 @@ ui::BitmapButton* bitmapButton(const ExeResources& res, const QString& up, const
 class InnerWindow::Caption : public QWidget {
 public:
     Caption(const QString& title, InnerWindow* parent) : QWidget(parent), title_(title), owner_(parent) {}
+    void setTitle(const QString& title)
+    {
+        title_ = title;
+        update();
+    }
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -165,6 +173,11 @@ private:
 InnerWindow::InnerWindow(const QString& title, int frame, QWidget* parent)
     : QWidget(parent), caption_(new Caption(title, this)), frame_(frame)
 {
+}
+
+void InnerWindow::setTitle(const QString& title)
+{
+    caption_->setTitle(title);
 }
 
 QRect InnerWindow::clientRect() const
@@ -409,7 +422,7 @@ HintsWindow::HintsWindow(const PageFonts& fonts, const ExeResources& res, QWidge
         page_->dx = v;
         page_->update();
     });
-    up_ = bitmapButton(res, QStringLiteral("SC_UP1"), QStringLiteral("SC_UP2"), this, c + QPoint(404, 55));
+    up_ = bitmapButton(res, QStringLiteral("SC_UP1"), QStringLiteral("SC_UP2"), this, c + QPoint(0, 55));
     down_ = bitmapButton(res, QStringLiteral("SC_DOWN1"), QStringLiteral("SC_DOWN2"), this, c);
     connect(up_, &QAbstractButton::clicked, this, [this] {
         page_->dy = std::max(0, page_->dy - kLineStep);
@@ -421,13 +434,21 @@ HintsWindow::HintsWindow(const PageFonts& fonts, const ExeResources& res, QWidge
     });
 }
 
+void HintsWindow::setSolution()
+{
+    setTitle(QString::fromUtf8("Rozwiązanie zadania"));
+    button_->setText(QStringLiteral("Dalej >>"));
+}
+
 void HintsWindow::resizeEvent(QResizeEvent* e)
 {
     InnerWindow::resizeEvent(e);
     const QRect c = clientRect();
-    page_->setGeometry(QRect(c.topLeft() + kHintsPage, QSize(kHintsPageWidth, c.height() - kHintsPageLess)));
+    page_->setGeometry(
+        QRect(c.topLeft() + kHintsPage, QSize(c.width() - kHintsPageNarrower, c.height() - kHintsPageLess)));
     hbar_->setGeometry(1, page_->height() - 18, page_->width() - 2, 17);
-    down_->move(c.topLeft() + QPoint(404, c.height() - kHintsDownLess));
+    up_->move(c.topLeft() + QPoint(c.width() - kHintsArrowsLeft, 55));
+    down_->move(c.topLeft() + QPoint(c.width() - kHintsArrowsLeft, c.height() - kHintsDownLess));
 }
 
 void HintsWindow::paintClient(QPainter& p)
@@ -450,7 +471,7 @@ void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
             return pit::classify(l).cls == pit::LineClass::Inside;
         });
         pit::Rgb color;
-        const int width = kHintsPageWidth;
+        const int width = clientRect().width() - kHintsPageNarrower;
         int y = layoutBlock(block, kHintsTop, fonts_, page_->ops, color, pit::PictureAdvance::Window, kPageLeft, width,
                             inside ? nullptr : &pictures_);
         // The rule where the next page would start (render.md#text-lines, the [NX] row).
@@ -578,6 +599,24 @@ void ExerciseWindow::setTest(const QString& section, const QString& student)
     tick->start(1000);
 }
 
+void ExerciseWindow::setExample(const QString& topic)
+{
+    example_ = true;
+    setWindowTitle(QStringLiteral("Przykład - ") + topic + QStringLiteral("   "));
+    // No answer: Odpowiedź, the pictures, the hint pictures and the question buttons are greyed and
+    // no button is framed [obs: work/m6x/b2.png]; MBT4's tip names the solution [code 1030:e6ec].
+    answer_->hide();
+    for (const int k : {1, 2, 4, 7, 8}) tools_[static_cast<std::size_t>(k)]->setEnabled(false);
+    tools_[3]->setTip(QString::fromUtf8("Rozwiązanie zadania"));
+    hints_->setSolution();
+    // The solution opens on its first page, free (obs: b2.png); Dalej shows the next.
+    for (std::size_t q = 0; q < revealed_.size(); ++q) revealed_[q] = std::min<std::size_t>(1, paging_[q].costs.size());
+    showQuestion(current_);
+    hints_->QWidget::show();
+    hints_->raise();
+    setActive(-1);
+}
+
 int ExerciseWindow::seconds() const
 {
     if (endSeconds_ >= 0) return endSeconds_;
@@ -631,7 +670,7 @@ void ExerciseWindow::showQuestion(int q)
     question_->resize(opsRight(ops, *fonts_) + kQuestionRight, bottom + kQuestionBottom);
     question_->setOps(std::move(ops));
     const int hintsTop = question_->geometry().bottom() + 1 + kHintsGap;
-    hints_->setGeometry(kHintsLeft, hintsTop, kHintsWidth, kHintsBottom - hintsTop);
+    hints_->setGeometry(kHintsLeft, hintsTop, example_ ? kSolutionWidth : kHintsWidth, kHintsBottom - hintsTop);
 
     hints_->show(&paging_[static_cast<std::size_t>(q)], revealed_[static_cast<std::size_t>(q)]);
     syncHintPictures(false);
@@ -711,7 +750,7 @@ void ExerciseWindow::revealHint()
     const auto q = static_cast<std::size_t>(current_);
     const pit::HintPaging& pg = paging_[q];
     if (ended_ || revealed_[q] >= pg.costs.size()) return;
-    score_.hint_shown(current_, pg.costs[revealed_[q]]);
+    if (!example_) score_.hint_shown(current_, pg.costs[revealed_[q]]);
     ++revealed_[q];
     hints_->show(&pg, revealed_[q]);
     syncHintPictures(true);
@@ -766,6 +805,7 @@ void ExerciseWindow::report(pit::ExerciseEnd e)
 void ExerciseWindow::settle()
 {
     ended_ = true;
+    if (example_) return;  // examples are not scored (1030:e336 preview mode)
     const std::optional<pit::ExerciseEnd> e = score_.leave();
     if (test_) {
         // Leaving a test ends it with what it earned so far (1030:6ce5: always "touched" in test
@@ -807,6 +847,7 @@ void ExerciseWindow::paintEvent(QPaintEvent*)
     // "Zadanie za N pkt." / "Do uzyskania N pkt." for the current question: a grey box, then each
     // line drawn opaque on the same grey, so the second line's background covers the first one's
     // descenders; the text is cut at the box's edges [obs].
+    if (example_) return;  // no points in an example [obs: work/m6x/b2.png]
     p.fillRect(kPointsBox, QColor(128, 128, 128));
     p.setClipRect(kPointsBox);
     p.setFont(ui::font(17, true));

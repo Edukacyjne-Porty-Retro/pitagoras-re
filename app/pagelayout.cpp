@@ -36,11 +36,16 @@ int pageRule(int y, std::vector<pit::DrawOp>& ops, int width)
     return y + 10;
 }
 
+namespace {
+constexpr int kSoundBack = 14;  // what a `.play` line gives back (render.md)
+}  // namespace
+
 int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
                 pit::Rgb& color, pit::PictureAdvance advance, int left, int width, std::vector<std::string>* collect)
 {
     std::vector<std::string> picture;
     bool drewPicture = false;
+    bool afterSound = false;
     const auto flushPicture = [&] {
         if (picture.empty()) return;
         drewPicture = picture.size() > 2;
@@ -55,12 +60,21 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
         }
         flushPicture();
         const bool afterPicture = std::exchange(drewPicture, false);
+        const bool soundBefore = std::exchange(afterSound, false);
         switch (c.cls) {
         case pit::LineClass::Text:
         case pit::LineClass::CrText:
             // An empty line right after a drawn picture takes no height (render.md#the-block).
             if (afterPicture && line.empty()) break;
             y += pit::layout_text_line(line, left, y, m, color, &ops);
+            // An empty line right after a sound goes back 14 too (render.md, `.play`).
+            if (soundBefore && line.empty()) y -= kSoundBack;
+            break;
+        case pit::LineClass::Sound:
+            // Emptied into an empty text line, then 14 back: 6 pixels [obs: work/m6x/b2, the
+            // example's solution starts 6 lower than the port without it].
+            y += pit::layout_text_line("", left, y, m, color, &ops) - kSoundBack;
+            afterSound = true;
             break;
         case pit::LineClass::ExLink:
         case pit::LineClass::Bitmap:
@@ -75,7 +89,7 @@ int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::
             y = pageRule(y, ops, width);
             break;
         default:
-            break;  // sounds, links: later milestones
+            break;  // the other classes take no height here
         }
     }
     flushPicture();

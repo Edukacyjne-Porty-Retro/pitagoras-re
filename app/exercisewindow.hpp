@@ -35,6 +35,7 @@ class InnerWindow : public QWidget {
 public:
     InnerWindow(const QString& title, int frame, QWidget* parent);
     QRect clientRect() const;
+    void setTitle(const QString& title);
 
 signals:
     void closed();
@@ -119,6 +120,8 @@ public:
     HintsWindow(const PageFonts& fonts, const ExeResources& res, QWidget* parent);
     // paging: the question's pages; revealed: paid pages shown so far.
     void show(const pit::HintPaging* paging, std::size_t revealed);
+    // Examples: "Rozwiązanie zadania" with the button "Dalej >>" (docs/textbook.md#examples).
+    void setSolution();
     // The picture lines the shown pages handed over (help without `\inside`).
     const std::vector<std::string>& pictures() const { return pictures_; }
 
@@ -165,6 +168,11 @@ public:
     // testu" for the student. Call before showing the window.
     void setTest(const QString& section, const QString& student);
     bool isTest() const { return test_; }
+    // Example mode (docs/textbook.md#examples): "Przykład - " and the topic in the title, no answer
+    // window and no points, the solution open on its first page, nothing scored or recorded. Call
+    // before showing the window.
+    void setExample(const QString& topic);
+    bool isExample() const { return example_; }
     int seconds() const;  // the test's clock
 
 signals:
@@ -205,6 +213,7 @@ private:
     std::vector<ui::BitmapButton*> tools_;
 
     bool test_ = false;
+    bool example_ = false;
     QString student_;
     QElapsedTimer clock_;
     int endSeconds_ = -1;

@@ -266,6 +266,21 @@ Rules in [results.md](results.md), layout in [formats.md](formats.md#student-fil
 - 1090:1bbc paints Wyniki ogólne, 1090:43db Bieżąca sesja, 1090:3806 Postępy, 1090:4a78 the chart
   axes, 1090:4103 the date labels; 1090:2ea6 sets Postępy's first point.
 
+## Textbook and examples [Ghidra 1000, 1030]
+
+Rules in [textbook.md](textbook.md).
+
+- `Cmd_OpenTextbook` 1000:19a5: the Podręcznik tab's topic, through `podrls.dat`, `gpos.dat` and
+  `podr.dat` (names at 1000:1975–199e with " ", "[", "]", "/E/", "=", ".topic"); "Brak tematu." and
+  "Informacja" at DS:0360; the window placed from `GetSystemMetrics`, or at the open one's place.
+- `HelpWindow_Init` 1030:5dc3, VMT DS:15c4, DMT DS:1568: 0x709 → `HelpWin_ShowExamples` 1030:5c14,
+  button 0x563 → `HelpWin_ExamplesClicked` 1030:5c45 (ids into DS:489e, title into DS:3cf4, then
+  0x629 with wParam 100 to the main window). The text page's VMT DS:1518, DMT DS:14d4: 0x115 →
+  `TextPage_VScroll` 1030:3c0a (real arithmetic; +0x50 the top record, +0xa8 the record count).
+- Main window DMT DS:00c0 (64 entries): 0x629 → `Main_OpenChooser` 1000:3b05 (the chooser with
+  examples), command 401 → `Cmd_Glossary` 1000:177f. `Main_OpenExercise` 1000:3740 opens the
+  chosen file, in example mode for wParam 100.
+
 ## Tests [Ghidra 1000, 1030, 1060, 1090]
 
 Rules in [tests.md](tests.md).

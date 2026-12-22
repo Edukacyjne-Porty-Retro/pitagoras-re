@@ -18,6 +18,7 @@ Read first:
 - [docs/catalog.md](docs/catalog.md): topic trees, the scope (Zakres) and the chooser's lists.
 - [docs/results.md](docs/results.md): student files, recorded results, totals and the Wyniki windows.
 - [docs/tests.md](docs/tests.md): the Testy tab, test mode and its clock, `usr*.tst`, Wyniki testów.
+- [docs/textbook.md](docs/textbook.md): the Podręcznik window and its scrolling, Przykłady, example mode.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -144,6 +145,16 @@ message boxes close by themselves), Wyniki testów (`tests`), or Wyniki testu (`
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen testy --item 2 --png work/testy.png
+```
+
+A textbook topic in its window (`--lines N` arrow steps, then `--pages N` Page Downs), or the first
+example of a Zadania topic in example mode (`--item N` picks the file, `--reveals N` clicks Dalej). The
+window's height follows the screen; for comparing with the original's 1024 × 768 run, give the
+offscreen platform a screen of that size with a JSON file
+(`{"screens":[{"name":"s0","x":0,"y":0,"width":1024,"height":768,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]}`):
+
+```bash
+QT_QPA_PLATFORM="offscreen:configfile=$PWD/work/screen.json" build/app/pitagoras --data "Pitagoras 2000" --screen textbook --topic 'Obliczenia liczbowe' --pages 2 --png work/textbook.png
 ```
 
 Topics, levels and chooser lists of both scopes (compared with the Python twin by `check.sh`):

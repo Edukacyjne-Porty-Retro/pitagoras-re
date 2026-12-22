@@ -228,14 +228,17 @@ void TopicsWindow::open(int tab, int row, bool examples)
         emit testOpened(t, section);
         return;
     }
-    // Only topics of the Zadania tab open the chooser; sections open nothing [obs]. The textbook
-    // is M6.
-    if (tab != 0) return;
-    const auto& nodes = lists_[0]->nodes();
+    // Topics of the Zadania tab open the chooser, those of Podręcznik the textbook; Przykłady lists
+    // the selected topic's examples in both tabs [obs: work/m6x/b1, d1]. Sections open nothing
+    // [obs].
+    const auto& nodes = lists_[tab]->nodes();
     if (row < 0 || row >= static_cast<int>(nodes.size())) return;
     const pit::TreeNode& n = nodes[static_cast<std::size_t>(row)];
     if (n.section || n.marker == n.raw.size()) return;
-    emit topicOpened(text(n.label), n.ids, examples);
+    if (tab == 1 && !examples)
+        emit textbookOpened(text(n.label), n.ids);
+    else
+        emit topicOpened(text(n.label), n.ids, examples);
 }
 
 void TopicsWindow::paintEvent(QPaintEvent*)

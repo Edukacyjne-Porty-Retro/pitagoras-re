@@ -26,6 +26,7 @@
 #include "resultswindows.hpp"
 #include "studentdialog.hpp"
 #include "studentstore.hpp"
+#include "textbookwindow.hpp"
 
 #include "pit/markup.hpp"
 #include "pit/mathlayout.hpp"
@@ -210,7 +211,7 @@ int main(int argc, char** argv)
                                          QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
                                          QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption screenOpt(QStringLiteral("screen"),
-                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests) offscreen; with --png."),
+                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook, example) offscreen; with --png."),
                                        QStringLiteral("name"));
     const QCommandLineOption backgroundOpt(QStringLiteral("background"),
                                            QStringLiteral("Use this *.btm instead of a random one."),
@@ -235,10 +236,16 @@ int main(int argc, char** argv)
     const QCommandLineOption secondsOpt(QStringLiteral("seconds"),
                                         QStringLiteral("With --screen testresult: the time in seconds."),
                                         QStringLiteral("number"), QStringLiteral("0"));
+    const QCommandLineOption pagesOpt(QStringLiteral("pages"),
+                                      QStringLiteral("With --screen textbook: Page Down N times."), QStringLiteral("number"),
+                                      QStringLiteral("0"));
+    const QCommandLineOption linesOpt(QStringLiteral("lines"),
+                                      QStringLiteral("With --screen textbook: the down arrow N times, before --pages."),
+                                      QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -349,7 +356,40 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 }
-                else if (name == QStringLiteral("chooser") || name == QStringLiteral("exercise")) {
+                else if (name == QStringLiteral("textbook")) {
+                    // --topic: a topic of the Podręcznik tree.
+                    const auto& nodes = main.topics()->list(1)->nodes();
+                    const auto it = std::find_if(nodes.begin(), nodes.end(), [&](const pit::TreeNode& n) {
+                        return text(n.label) == cli.value(topicOpt);
+                    });
+                    TextbookWindow* tb = it == nodes.end() ? nullptr : main.openTextbook(text(it->label), it->ids);
+                    if (!tb) {
+                        std::fputs("pitagoras: --screen textbook needs --topic with a Podręcznik topic\n", stderr);
+                        return 2;
+                    }
+                    for (int k = 0; k < cli.value(linesOpt).toInt(); ++k) tb->lineDown();
+                    for (int k = 0; k < cli.value(pagesOpt).toInt(); ++k) tb->pageDown();
+                    w = tb;
+                } else if (name == QStringLiteral("example")) {
+                    // --topic: a Zadania topic; its examples' file --item (1-based) in example mode.
+                    const auto& nodes = main.topics()->list()->nodes();
+                    const auto it = std::find_if(nodes.begin(), nodes.end(), [&](const pit::TreeNode& n) {
+                        return text(n.label) == cli.value(topicOpt);
+                    });
+                    if (it == nodes.end()) {
+                        std::fputs("pitagoras: --screen example needs --topic with a topic name\n", stderr);
+                        return 2;
+                    }
+                    chooser = std::make_unique<ChooserDialog>(session, text(it->label), it->ids, true, &main);
+                    if (cli.isSet(itemOpt)) chooser->selectRow(cli.value(itemOpt).toInt() - 1);
+                    exercise = chooser->chosen() ? main.openExercise(text(it->label), *chooser->chosen(), -1, true) : nullptr;
+                    if (!exercise) {
+                        std::fputs("pitagoras: the topic has no examples\n", stderr);
+                        return 1;
+                    }
+                    for (int k = 0; k < cli.value(revealsOpt).toInt(); ++k) exercise->revealHint();
+                    w = exercise;
+                } else if (name == QStringLiteral("chooser") || name == QStringLiteral("exercise")) {
                     // --topic: a topic name of the Zadania tree; --question picks the preview exercise.
                     const auto& nodes = main.topics()->list()->nodes();
                     const auto it = std::find_if(nodes.begin(), nodes.end(), [&](const pit::TreeNode& n) {
@@ -389,7 +429,7 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult or tests\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
                     return 2;
                 }
                 // Typed to the end, the exercise closed: the main window instead.
