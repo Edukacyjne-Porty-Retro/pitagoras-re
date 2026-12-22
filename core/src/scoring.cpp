@@ -15,6 +15,61 @@ int markup_byte(const std::string& line)
     return v ? static_cast<int>(static_cast<unsigned long long>(*v) & 0xFF) : 0;
 }
 
+namespace {
+
+bool contains(const std::string& line, const char* what)
+{
+    return line.find(what) != std::string::npos;
+}
+
+// The \lose amount of a line: what follows its first 5 bytes, spaces taken out, read with Val
+// and kept in a byte.
+int lose_amount(const std::string& line)
+{
+    std::string rest = line.size() > 5 ? line.substr(5) : std::string();
+    std::string digits;
+    for (char c : rest)
+        if (c != ' ')
+            digits += c;
+    return markup_byte(digits);
+}
+
+}  // namespace
+
+HintPaging hint_paging(const std::vector<std::string>& help_lines)
+{
+    std::vector<std::string> help = help_lines;
+    HintPaging paging;
+    if (!help.empty() && contains(help.front(), "[NX]"))
+        help.erase(help.begin());
+    const std::size_t n = help.size();
+    // The end of the page that starts at `from`: the first line from there with [NX], or the last.
+    auto page_end = [&](std::size_t from) {
+        std::size_t i = from;
+        while (i + 1 < n && !contains(help[i], "[NX]"))
+            ++i;
+        return i;
+    };
+    std::size_t start = 0;
+    for (const auto& line : help)
+        if (contains(line, "\\firstfree")) {
+            paging.first_free = true;
+            break;
+        }
+    if (paging.first_free && n > 0)
+        start = page_end(0) + 1;
+    while (start < n) {
+        const std::size_t end = page_end(start);
+        int cost = 0;
+        for (std::size_t i = start; i <= end; ++i)
+            if (contains(help[i], "\\lose"))
+                cost = (cost + lose_amount(help[i])) & 0xFF;
+        paging.costs.push_back(cost);
+        start = end + 1;
+    }
+    return paging;
+}
+
 ExerciseScore::ExerciseScore(std::vector<int> points, std::vector<int> wrong, bool globalexit)
     : points_(std::move(points)), wrong_(std::move(wrong)), globalexit_(globalexit)
 {

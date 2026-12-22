@@ -77,6 +77,16 @@ Rules written up in [markup.md](markup.md).
   `ExLines_FindRequired` (10b8:03fc) shows a message box and calls `TerminateApp` instead. Keywords
   are Pascal strings in the code segment at 10b8:0565–0646. Consumed lines become `---` (10b8:059e).
 - `HelpPages_Prepare` (1030:2ef6): `\inside`, `\firstfree`, the leading `[NX]`.
+- Hints window: `HintsWin_NextHint` 1030:2dd3 (the *Wskazówka* button: reveals a page, sends 0x4d2
+  with the page's cost from page object +0xa3 to the exercise window), `HintsPage_Reveal` 1030:419d
+  (next page: +0xa0 first unrevealed line, +0xa2 pages revealed, +0xa3 cost, +0x9f more pages;
+  Pascal constants `[NX]`, `\lose`, " " at 1030:4190), `HintsWin_Setup` 1030:290b (re-reveals when
+  +0x44 is set, without 0x4d2). `ExerciseWin_HintPenalty` takes the cost as
+  its message's wParam; that 0x4d2 is routed to it is inferred from the observed charges.
+- Timing: the only "Czas" strings are in test results (`TestResult_Paint` 1060:0353, "Wynik:",
+  "Czas:", "godz.", "min.", "sek."; and "Czas rozwiązywania:" at 1030:b702 near "Uczeń:",
+  "Osiągnięty wynik:"). The 0x113 timers of segment 1030 are short blink timers (50 or 300 ms,
+  counter +0x8e), so exercises are not timed.
 - `TextPage_Paint` (1030:4622): the line classes; the math segments go to 1078:0ab1 (measure) and
   1078:0617 (draw). Its keywords are at 1030:45ba–461c.
   Page rule at 1030:54b7–5598: a line containing `[NX]` (string 1030:460c), or the line index

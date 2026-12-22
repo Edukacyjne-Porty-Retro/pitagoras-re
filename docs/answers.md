@@ -207,8 +207,9 @@ Per question the exercise window keeps the points still to be had ("Do uzyskania
 start at the question's `\points`, and a *done* flag (1030:e336) **[code]**. The `\points` and
 `/W/` numbers are kept in a byte (the low 8 bits of `Val`) **[code 10b8:0d55, 0e09]**.
 
-- **Hint**: revealing a hint page with `\lose N` lowers the points by *N*, not below 0 (1030:96fe)
-  **[code; obs: 3 → 1 after `\lose 2`]**.
+- **Hint**: each click on *Wskazówka* reveals a page ([hint pages](#hint-pages)) and lowers the
+  points by its cost *N*, not below 0 (message 0x4d2, 1030:96fe) **[code; obs: 3 → 1 after
+  `\lose 2`; 5 → 4 → 2 → 1 over FU-TR-09's three pages]**.
 - **Right answer** (1030:71ea): a box "Odpowiedź poprawna." (title "Informacja") **[code; obs]**; the question is
   done with the points it has left; four lines are appended to its text: `\textcolor 0,0,128`, a
   space, "Odpowiedź udzielona prawidłowo:" and ` $`*T*`$ ` (*T* the typed answer).
@@ -248,4 +249,51 @@ done:
   exercises are of that kind, all in test files (PIT-PE `!ALG`, `!GEO`, PIT-LM `TEST-ALG`,
   `TEST-GEO`) **[data]**, and in test mode the window ends with 0x58 instead (M6) **[code]**.
 
-The port: `core/include/pit/scoring.hpp` (`ExerciseScore`, with `leave()` for leaving early; `x87_percent`).
+### Hint pages
+
+The hints window pages a question's help lines like this **[code: `HelpPages_Prepare` 1030:2ef6,
+`HintsPage_Reveal` 1030:419d, `HintsWin_NextHint` 1030:2dd3]**:
+
+1. A `[NX]` in the first line is dropped with that line.
+2. A page runs from where the last one stopped up to and including the next line containing
+   `[NX]`, or to the last line.
+3. If any line contains `\firstfree`, the first page is shown when the window opens, at no cost.
+   Otherwise the window opens empty.
+4. Each click on *Wskazówka* reveals the next page and costs the sum of the `\lose` amounts on
+   the lines of that page. So a `\lose` written after a `[NX]` prices the page that follows it.
+   A `\lose` amount is the rest of the line after its first 5 bytes, spaces taken out, read with
+   `Val` and kept in a byte; the sum is a byte too.
+
+Revealed pages are kept per question while the exercise is open. Reopening the hints window shows
+them again without charging (`HintsWin_Setup` 1030:290b) **[code]**. Whether the button stays
+active after a page that ends the help with `[NX]` (a click would then cost 0 but still count as
+touching the exercise) is **[unconfirmed]**.
+
+### Replaying a run
+
+`pit-tool score <folder> <archive>/<member>#<n> event…` applies `hint:Q`, `answer:Q:TEXT` and
+`leave` in order and prints what the original shows after each, then the end and the score. The
+answer text is what the field holds when OK is pressed: after a wrong answer the field keeps its
+text and new keys are added to it. Checked against the original under Wine (FU-TR-09, the
+exercise with sin α = ½), event by event **[obs]**:
+
+```
+answer:1:1             "źle!", do uzyskania 3 pkt
+answer:1:160,300       "źle!", do uzyskania 1 pkt
+hint:1                 \lose 1, do uzyskania 0 pkt
+answer:1:160,30060,240 "Bardzo źle!", question 2 shown next
+leave                  "Ocena za zadanie - niedostateczny", 0 %
+```
+
+and, clearing the field with C between answers:
+
+```
+answer:1:1             "źle!", do uzyskania 3 pkt
+answer:1:30,150        "Odpowiedź poprawna", 3 pkt; question 2 shown next
+hint:2                 \lose 1, do uzyskania 4 pkt
+answer:2:120,300       "Odpowiedź poprawna"; the exercise ends, 7 of 10: 70 %
+```
+
+"Do uzyskania" in the exercise window changes only after the box is dismissed **[obs]**.
+
+The port: `core/include/pit/scoring.hpp` (`ExerciseScore`, with `leave()` for leaving early; `x87_percent`; `hint_paging`).

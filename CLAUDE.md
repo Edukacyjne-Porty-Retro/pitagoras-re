@@ -72,6 +72,12 @@ build/cli/pit-tool eval '2s(3)' 'SQRT(2)/2'
 build/cli/pit-tool check --evaluate '1/2' '0.5'
 ```
 
+Replay hints, answers and leaving on one exercise and print the points and the score:
+
+```bash
+build/cli/pit-tool score "Pitagoras 2000" 'PIT-L1.RES/FU-TR-09.EXF#3' answer:1:1 answer:1:30,150 hint:2 answer:2:120,300
+```
+
 A textbook topic (by name or number), and one picture block as drawing operations:
 
 ```bash

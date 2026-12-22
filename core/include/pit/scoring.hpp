@@ -64,6 +64,15 @@ private:
     bool touched_ = false;
 };
 
+// How a question's help block is paged in the hints window (docs/answers.md#hint-pages): whether
+// the first page is shown at once and free (\firstfree), and the points each click on
+// "Wskazówka" costs, one entry per page it reveals, in order.
+struct HintPaging {
+    bool first_free = false;
+    std::vector<int> costs;
+};
+HintPaging hint_paging(const std::vector<std::string>& help);
+
 // Round(earned / total * 100) as the 8087 computes it: quotient and product rounded to a 64-bit
 // significand, the result to the nearest integer, ties to even. 0 when either is 0 or below.
 int x87_percent(int earned, int total);

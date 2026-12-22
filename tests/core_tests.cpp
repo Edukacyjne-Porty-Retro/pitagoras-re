@@ -465,6 +465,29 @@ void test_scoring()
     check(one2.leave() == ExerciseEnd::Failed && one2.percent(*one2.leave()) == 0,
           "leave after a wrong answer: niedostateczny, 0% (observed, 7SYM-01)");
 
+    {
+        const auto a = pit::hint_paging({"\\inside", "\\lose 1", "a", "[NX]", "\\lose 2", "b", "[NX]",
+                                         "\\lose 1", "c"});
+        check(!a.first_free && a.costs == std::vector<int>{1, 2, 1},
+              "hints: each click reveals up to [NX] and costs its \\lose (FU-TR-09, 5 -> 1 observed)");
+        const auto b = pit::hint_paging({"[NX]", "\\firstfree", "\\lose 3", "a", "[NX]", "\\lose 1 0", "b"});
+        check(b.first_free && b.costs == std::vector<int>{10}, "hints: leading [NX] dropped, \\firstfree page free, spaces taken out");
+        const auto c = pit::hint_paging({"a", "[NX]", "b", "[NX]"});
+        check(c.costs == std::vector<int>{0, 0}, "hints: pages without \\lose cost nothing; a closing [NX] ends a page");
+        check(pit::hint_paging({}).costs.empty(), "hints: none");
+    }
+
+    {
+        // FU-TR-09 under Wine: wrong then right on q1, one hint (\lose 1) and right on q2
+        pit::ExerciseScore r({5, 5}, {2, 2}, true);
+        r.wrong(0);
+        r.correct(0);
+        r.hint_shown(1, 1);
+        r.correct(1);
+        check(r.next_open() == -1 && r.percent(ExerciseEnd::AllCorrectLast) == 70,
+              "replay: 3 + 4 of 10 is 70% (observed)");
+    }
+
     check(pit::x87_percent(23, 40) == 58, "57.5 computed exactly rounds to even 58");
     check(pit::x87_percent(1, 8) == 12 && pit::x87_percent(3, 8) == 38, "ties to even");
     check(pit::x87_percent(59, 200) == 29, "8087 quotient rounding: 29.4999...");

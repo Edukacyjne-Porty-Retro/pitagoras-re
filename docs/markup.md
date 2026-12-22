@@ -93,10 +93,10 @@ again by *containment* (`TextPage_Paint` 1030:4622) **[code]**:
 | `sound` | contains `.play` | Minus 6 characters, spaces removed: a WAV member of the same archive, played and listed as "komentarz N". |
 | `color` | contains `.` and `textcolor` | Text colour `r,g,b` (`.textcolor 255,0,0`). |
 | `page` | contains `[NX]` | Page break in help and the textbook. |
-| `lose` | starts with `\`, contains `\lose` | Takes part in paging; that it is the points lost for the next help page is **[unconfirmed]**. |
+| `lose` | starts with `\`, contains `\lose` | The points a help page costs: summed over the lines of the page a click reveals, so a `\lose` after a `[NX]` prices the next page ([answers.md](answers.md#hint-pages)) **[code; obs]**. |
 | `cr`, `cls` | starts with `\`, contains `\cr` / `\cls` | Not a picture command; effect for M3. |
 | `inside` | starts with `\inside` | Removed when help is prepared; it switches on inline drawing of the help's picture lines, which otherwise go to a separate list (`HelpPages_Prepare` 1030:2ef6) **[code]**. That the list is the picture pane is **[unconfirmed]**. |
-| `firstfree` | starts with `\firstfree` | Help paging starts after the first `[NX]` page **[code]**; "the first page is free" is **[unconfirmed]**. |
+| `firstfree` | starts with `\firstfree` | Anywhere in the help: the first page is shown when the hints window opens, at no cost ([answers.md](answers.md#hint-pages)) **[code]**. |
 | `picture` | any other line starting with `\` | A picture command, see below. |
 | `crtext` | contains `\cr` | Drawn as an empty line. |
 | `text` | anything else | Text with `$…$` math. A leading `_`, and `_` after a non-alphanumeric character other than `}`, become spaces. Outside `$…$` every character is drawn as is, so `\ lub \` shows its backslashes. |
