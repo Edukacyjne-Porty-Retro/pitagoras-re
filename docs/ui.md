@@ -215,7 +215,7 @@ Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 
 - Tips [code ExerciseWin_Init 1030:e6ec–ef2c, strings in DS]: "Pytanie", "Odpowiedź", "Rysunki"
   (two variants), "Wskazówki" (or "Rozwiązanie zadania" in another mode, chosen by fields +0x9b and
   +0xb0), "Rysunki do wskazówek", "Notes", "Edytor rysunków", "Następny", "Poprzedni", "Wyjście",
-  "Pomoc". So MBT7 opens the notes and MBT8 the picture editor, the main window's Notes and drawing
+  "Pomoc". So MBT7 opens the notes and MBT8 the picture editor ([tools.md](tools.md)), the main window's Notes and drawing
   tools **[data: the tips]**; both are M6 in the port, whose buttons do nothing yet. The book
   (MBTHELP, and F1 in the answer field) opens PIT.HLP, also M6.
 - The points box "Zadanie za *N* pkt. / Do uzyskania *N* pkt." is painted: a grey (128) rectangle at

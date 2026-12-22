@@ -33,6 +33,8 @@ public:
     void choose(const QString& name);
     bool active() const { return !stem_.isEmpty(); }
     QString name() const { return name_; }
+    // The student's file stem ("usr0001"); empty without a student.
+    QString stem() const { return stem_; }
 
     // Writes the results file; nothing without a student.
     void save();

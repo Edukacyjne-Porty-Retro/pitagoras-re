@@ -19,6 +19,7 @@ Read first:
 - [docs/results.md](docs/results.md): student files, recorded results, totals and the Wyniki windows.
 - [docs/tests.md](docs/tests.md): the Testy tab, test mode and its clock, `usr*.tst`, Wyniki testów.
 - [docs/textbook.md](docs/textbook.md): the Podręcznik window and its scrolling, Przykłady, example mode.
+- [docs/tools.md](docs/tools.md): Notatnik, Kalkulator and the picture editor (the platform's programs).
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -155,6 +156,14 @@ offscreen platform a screen of that size with a JSON file
 
 ```bash
 QT_QPA_PLATFORM="offscreen:configfile=$PWD/work/screen.json" build/app/pitagoras --data "Pitagoras 2000" --screen textbook --topic 'Obliczenia liczbowe' --pages 2 --png work/textbook.png
+```
+
+Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.); message
+boxes close by themselves and print their title and text. Stand-in programs on the PATH show what is
+started (`docs/tools.md`):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen main --command=-306 --png work/main.png
 ```
 
 Topics, levels and chooser lists of both scopes (compared with the Python twin by `check.sh`):

@@ -7,6 +7,7 @@
 #include "session.hpp"
 #include "studentstore.hpp"
 #include "studentdialog.hpp"
+#include "systemtools.hpp"
 #include "textbookwindow.hpp"
 #include "topicswindow.hpp"
 #include "widgets.hpp"
@@ -49,6 +50,11 @@ constexpr int kCmdStudent = 310;
 constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
 constexpr int kCmdTests = 912;     // Wyniki → Wyniki testów (also the toolbar's Testy)
 constexpr int kCmdBackground = 525;
+constexpr int kCmdNotes = 305;       // Narzędzia → Notatnik, also the toolbar's Notes
+constexpr int kCmdCalculator = 306;  // Narzędzia → Kalkulator
+// The toolbar's Kalkulat. has a handler of its own, which warns when the calculator does not start
+// (docs/tools.md); not a menu id.
+constexpr int kCmdCalculatorButton = -306;
 
 // The client area: the button face, with a white line along its top and left edges [obs].
 class Client : public QWidget {
@@ -198,7 +204,7 @@ void MainWindow::buildToolbar(const ExeResources& res)
     };
     static const Tool tools[] = {
         {"33", 10, 2, 301}, {"11", 57, 2, 304},  {"17", 104, 2, 303}, {"30", 151, 2, 311}, {"34", 198, 2, 912},
-        {"32", 245, 2, 370}, {"16", 292, 2, 305}, {"31", 339, 2, 306}, {"14", 386, 2, kCmdExit}, {"13", 433, 1, 307},
+        {"32", 245, 2, 370}, {"16", 292, 2, kCmdNotes}, {"31", 339, 2, kCmdCalculatorButton}, {"14", 386, 2, kCmdExit}, {"13", 433, 1, 307},
     };
     for (const Tool& t : tools) {
         auto* b = new ui::BitmapButton(res.bitmap(QStringLiteral("D17") + t.id), res.bitmap(QStringLiteral("D37") + t.id), client);
@@ -231,6 +237,14 @@ void MainWindow::command(int id)
         ProgressDialog dlg(*store_, res_, this);
         dlg.exec();
     }
+    else if (id == kCmdNotes)
+        openNotes();
+    else if (id == kCmdCalculator)
+        tools::startCalculator();
+    else if (id == kCmdCalculatorButton) {
+        if (!tools::startCalculator())
+            QMessageBox::warning(this, QStringLiteral("Problem"), QStringLiteral("Brak kalkulatora."));
+    }
     else if (id == kCmdZakres)
         openZakres();
     else if (id == kCmdStudent)
@@ -240,6 +254,24 @@ void MainWindow::command(int id)
             if (a->data().toInt() == kCmdBackground)
                 background_->setShowPicture(a->isChecked());
     }
+}
+
+void MainWindow::openNotes()
+{
+    // The student's notes: the stem with .txt, created when missing, in the editor (1000:2e9d). The
+    // original always has a student; the port opens nothing without one.
+    if (store_->active())
+        tools::openTextFile(store_->folder() + QLatin1Char('/') + store_->stem() + QStringLiteral(".txt"));
+}
+
+void MainWindow::connectTools(ExerciseWindow* w)
+{
+    // MBT7: "zadanie.txt", one file for every student (the original's is in its own folder);
+    // MBT8: the paint program (1030:97da, 1030:2800).
+    connect(w, &ExerciseWindow::notesRequested, this, [this] {
+        tools::openTextFile(store_->folder() + QStringLiteral("/zadanie.txt"));
+    });
+    connect(w, &ExerciseWindow::paintRequested, this, [] { tools::startPaint(); });
 }
 
 void MainWindow::chooseStudent()
@@ -322,6 +354,7 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
+    connectTools(w);
     if (example)
         w->setExample(topic);
     else
@@ -369,6 +402,7 @@ ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& sec
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, section, std::move(*ex), this);
     w->setTest(section, store_->name());
+    connectTools(w);
     // The start goes in at once: a test left unfinished is not offered again (docs/tests.md).
     store_->testStarted(row.code, row.number);
     const pit::Line code = row.code;

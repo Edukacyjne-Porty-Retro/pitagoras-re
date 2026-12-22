@@ -59,6 +59,8 @@ public:
 
 public slots:
     void chooseStudent();
+    void openNotes();
+    void connectTools(ExerciseWindow* w);  // MBT7 and MBT8
     void openZakres();
     void openTopic(const QString& name, const pit::Line& ids, bool examples);
     // Plik → Wyjście: the summary with a student, then quit on OK.
@@ -76,6 +78,8 @@ public:
     ExerciseWindow* openTest(const pit::TestRow& row, const QString& section);
     // The Testy tab's rows for the current student and scope.
     std::vector<pit::TestRow> testRows();
+    // A menu command by its id (PITMENU), or a toolbar button's own handler (negative ids).
+    void command(int id);
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -83,7 +87,6 @@ protected:
 private:
     void buildMenu(const ExeResources& res);
     void buildToolbar(const ExeResources& res);
-    void command(int id);
     void refreshTests();
     int exerciseCount(const pit::Line& archive, const pit::Line& member);
 

@@ -45,6 +45,7 @@
 #include <QPixmap>
 #include <QScrollArea>
 #include <QString>
+#include <QMessageBox>
 #include <QTimer>
 
 #include <algorithm>
@@ -242,10 +243,14 @@ int main(int argc, char** argv)
     const QCommandLineOption linesOpt(QStringLiteral("lines"),
                                       QStringLiteral("With --screen textbook: the down arrow N times, before --pages."),
                                       QStringLiteral("number"), QStringLiteral("0"));
+    const QCommandLineOption commandOpt(QStringLiteral("command"),
+                                        QStringLiteral("With --screen: run a menu command by its id first (repeatable; "
+                                                       "-306 is the toolbar's Kalkulat.)."),
+                                        QStringLiteral("id"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -275,10 +280,16 @@ int main(int argc, char** argv)
                 // Message boxes opened by typed answers close at once, as if OK was pressed.
                 QTimer closer;
                 QObject::connect(&closer, &QTimer::timeout, [] {
-                    if (QWidget* m = QApplication::activeModalWidget())
+                    if (QWidget* m = QApplication::activeModalWidget()) {
+                        // A message box's title and text go to stderr, for checking.
+                        if (auto* box = qobject_cast<QMessageBox*>(m))
+                            std::fprintf(stderr, "message: %s: %s\n", qPrintable(box->windowTitle()), qPrintable(box->text()));
                         if (auto* d = qobject_cast<QDialog*>(m)) d->accept();
+                    }
                 });
                 closer.start(10);
+                // --command: menu commands (by id; -306 is the toolbar's Kalkulat.), run in order.
+                for (const QString& c : cli.values(commandOpt)) main.command(c.toInt());
                 // --type steps: text typed into the answer field, or :left :right :up :down :bs :del
                 // :frac :root :pow :clear :ret, or :click:X,Y in the field.
                 auto typeSteps = [&](ExerciseWindow* target) {

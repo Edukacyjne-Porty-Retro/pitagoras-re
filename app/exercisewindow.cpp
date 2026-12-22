@@ -566,8 +566,10 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
             if (active_ == index) setActive(-1);
         });
     }
-    // Notes (MBT7) and the picture editor (MBT8) are tools of the main window's menus (M6); their
-    // buttons do nothing yet. Help (MBTHELP) opens PIT.HLP, also M6.
+    // Notes (MBT7) and the picture editor (MBT8) start other programs (docs/tools.md). Help
+    // (MBTHELP) opens PIT.HLP, M6 slice 6.
+    connect(tools_[5], &QAbstractButton::clicked, this, &ExerciseWindow::notesRequested);
+    connect(tools_[6], &QAbstractButton::clicked, this, &ExerciseWindow::paintRequested);
     // Next and previous question; greyed at the ends (a one-question exercise has both greyed) [obs].
     connect(tools_[7], &QAbstractButton::clicked, this, [this] {
         if (current_ + 1 < score_.questions()) showQuestion(current_ + 1);
@@ -691,8 +693,8 @@ void ExerciseWindow::showQuestion(int q)
         }
         pb->setImages(res_.bitmap(QStringLiteral("MBT6C")), res_.bitmap(QStringLiteral("MBT6C")));
     }
-    tools_[7]->setEnabled(q + 1 < score_.questions());
-    tools_[8]->setEnabled(q > 0);
+    tools_[7]->setEnabled(!example_ && q + 1 < score_.questions());
+    tools_[8]->setEnabled(!example_ && q > 0);
     update();
 }
 

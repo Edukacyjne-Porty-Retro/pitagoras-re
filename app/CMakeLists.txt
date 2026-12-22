@@ -17,6 +17,8 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     session.hpp
     studentstore.cpp
     studentstore.hpp
+    systemtools.cpp
+    systemtools.hpp
     textbookwindow.cpp
     textbookwindow.hpp
     studentdialog.cpp

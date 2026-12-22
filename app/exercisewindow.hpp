@@ -178,6 +178,9 @@ public:
 signals:
     // The exercise ended (every question done, or left after touching it): how, and the percentage.
     void finished(pit::ExerciseEnd end, int percent);
+    // Notes (MBT7) and the picture editor (MBT8), handled by the main window (docs/tools.md).
+    void notesRequested();
+    void paintRequested();
 
 protected:
     void paintEvent(QPaintEvent*) override;

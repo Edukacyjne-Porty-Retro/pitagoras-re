@@ -266,6 +266,18 @@ Rules in [results.md](results.md), layout in [formats.md](formats.md#student-fil
 - 1090:1bbc paints Wyniki ogólne, 1090:43db Bieżąca sesja, 1090:3806 Postępy, 1090:4a78 the chart
   axes, 1090:4103 the date labels; 1090:2ea6 sets Postępy's first point.
 
+## Tools [Ghidra 1000, 1030]
+
+Rules in [tools.md](tools.md). All are `WinExec` calls; the strings are at DS:030c and DS:0350
+("calc.exe"), DS:0315 "Brak kalkulatora.", DS:0327 "Problem", DS:172a "pbrush.exe", DS:1838
+"notepad.exe zadanie", and in the code segment 1000:2e8b ".txt", 1000:2e90 "notepad.exe ".
+
+- Main window DMT DS:00c0: command 305 (0xa131) → `Cmd_Notes` 1000:1757 (sends 0x424), 0x424 →
+  `Main_OpenNotes` 1000:2e9d (DS:3962 is the student's stem, set in 1028:1056), command 306
+  (0xa132) → `Cmd_Calculator` 1000:16e8, 0x448 → `Main_CalculatorButton` 1000:0fac.
+- Exercise window DMT DS:1614 (27 entries): 0x457 → `ExerciseWin_Notes` 1030:97da, 0x458 →
+  `ExerciseWin_PictureEditor` 1030:2800.
+
 ## Textbook and examples [Ghidra 1000, 1030]
 
 Rules in [textbook.md](textbook.md).
