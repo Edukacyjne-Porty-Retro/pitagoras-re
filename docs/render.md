@@ -289,7 +289,9 @@ drawing **[code 1068:1a43–1b3b, 2512–2566]**. **`\TEXTCOLOR r,g,b`** sets th
 is **[unconfirmed]**; the port uses 3 pixels on, 3 off.
 
 **`\point u,v`:** a filled black ellipse in the box (X − 2, Y − 2) to (X + 2, Y + 2)
-**[code 1068:23a1–2495]**.
+**[code 1068:23a1–2495]**. A 4 × 4 ellipse fills as `.##.` `####` `####` `.##.`; the port fills ellipses
+by pixel centres inside the inscribed ellipse, which gives that shape **[obs: the hints page of
+7SYM-01]**.
 
 **`\text u,v,s`:** *s* is the line after its second comma. Without `$` and `\` it is drawn with
 TextOut at (X(u), Y(v)) in the text colour with a transparent background. Otherwise its first `$`
@@ -345,8 +347,13 @@ For 7SYM-01 the flag is clear (window 1,1,21,9 clips to (7, 48)–(151, 191)), a
 `--pane` to within 1 pixel; the digits differ only in glyph rasterisation **[obs]**. No font is
 selected for the pane: its DC is shared with other windows of the class (same handle), and the
 digits come out at the base font's size, so the port draws them in the base font
-**[obs; that the font is inherited is unconfirmed]**. Where the pane is placed, and the
-size of its frame and caption, are not traced yet.
+**[obs; that the font is inherited is unconfirmed]**. The pane's frame is 4 pixels on each
+side, so its client area is the outer size less 8 (497 × 397 for 7SYM-01), and its caption is a
+child window over the top 19 pixels of the client; it opens at 34,54 in the exercise window's work
+area ([ui.md](ui.md#the-exercise-window)) **[obs]**. Cut from a screenshot at that place, the
+original's client matches the port's `--pane` image at offset 0,0 except for 273 pixels of digit
+rasterisation **[obs]**. GDI draws the page text without antialiasing; drawn aliased, the port's pane
+differs in 42 pixels and the chooser's preview text in none **[obs]**.
 
 ### Function plots
 

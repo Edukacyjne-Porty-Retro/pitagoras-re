@@ -174,32 +174,94 @@ there only through the lone-π rule of step 8.
 
 ## The answer field
 
-The answer is not typed into a text box but into a small formula editor (1070, `AnswerField_Key`
-1070:48d5) whose text is the markup the check above reads **[code]**. Its rules matter for the
-port's answer window (M5); what the check needs from them is:
+The answer is not typed into a text box but into a small formula editor (segment 1070) whose text
+is the markup the check above reads **[code]**. The port implements it in `pit::AnswerField`
+(`core/src/answerfield.cpp`); `pit-tool type` replays keys on it, and `--screen exercise --type`
+draws the result in the answer window. The rules below were read from `AnswerField_Key` 1070:48d5,
+the repaint 1070:6427 and the layout entry 1078:0177 **[code]**, and replayed against nine Wine
+screenshots of the original with identical results **[obs: `work/m5e`, e1-e9]**.
 
-- The field starts as `||` and is reset to it when the next question is shown (1070:02bc,
-  1030:71e7, 1030:7f07). `|` marks an empty slot; step 4 deletes it.
-- Accepted keys **[set 1070:489d]**: `( ) * + , - . /`, digits, `< = >`, `^`, the letters `A B C D G I
-  M N O P T U X Y Z` in either case, and the bytes A4 and B5. Other keys do nothing.
-- Letters are stored upper-cased, except these, which store a symbol byte **[1070:48bf–48cb]**:
+### Text, glyphs and the cursor
+
+- The text is a Pascal string (+0xab) that starts as `||` and is reset to it when the next
+  question is shown (1070:02bc, 1030:71e7, 1030:7f07). `|` marks an empty slot; step 4 of the check
+  deletes it.
+- The cursor (+0xa7) counts **glyphs**: the bytes of the set at 1070:487b (space `( ) * + , - . /`,
+  digits, `< = >`, `A B C M N T X Y Z m |` and the bytes A4 A5 B5 C6 C8 EB). A key is inserted right
+  after the glyph the cursor stands on.
+- **Repaint** (after every operation): the text is rewritten by the maths preparation
+  ([render.md](render.md#preparation)) *without* its substitution table (`xt{` spaces, `_`, `\ `,
+  spaces and `|` removed; `|` put back before `\` or `}` after the set; the whole wrapped in `|`;
+  `{}` → `{|}`, `}}` → `}|}`; `|` around `* + - / < = >` A4 B5; `{\` → `{|\`, `}\` → `}|\`). Then, if a
+  `T` or `N` is anywhere in the text, it becomes `|T|` or `|N|` (yes, *tak*, and no, *nie*); the scan
+  runs from the end over a buffer that still holds the old bytes past the new length, which the port
+  reproduces. Then the text is laid out at *x* = 20, cell top 100, in **editor mode**, and the cursor
+  is clamped to the number of stops − 1 **[code 1070:6427, 1078:0177]**.
+- **Editor mode** of the maths layout: `A B C D X Y Z` are drawn in lower case; `T` and `N` are the
+  bitmaps YES_B and NO_B (34 × 16, "Tak" and "Nie") at (*x*, *y* − *r*), and *x* += 35. A **cursor
+  stop** is recorded, in drawing order, for each drawn character other than a space and for each
+  slot `|`: (char *x* + 3, *y* − *r* + *h*(font) − 2) (for `T`/`N` after the *x* += 35); in the base font
+  that is cell top + 14 **[code 1078:0fb8]**.
+- The **cursor** is an XOR rectangle (*x* − 2, *y*) to (*x* + 5, *y* + 2) with a white pen and brush at
+  the cursor's stop, drawn while the field has the focus; the blink handler 1070:2957 flips a phase
+  flag and XOR-draws it again, or invalidates its box when the field has lost the focus **[code
+  1070:6427, 1070:2957]**. What calls the handler and how often is **[unconfirmed]** (the port
+  blinks every 500 ms).
+- The field's client area is the answer window's (389 × 184): a grey band from (−1, 0) to
+  (*w* + 2, 52), white from (0, 51) to (*w*, *h*) **[code; obs]**.
+
+### Keys
+
+- Accepted keys **[set 1070:489d]**: `( ) * + , - . /`, digits, `< = >`, `^`, the letters
+  `A B C D G I M N O P T U X Y Z` in either case, and the bytes A4 and B5. Other keys do nothing.
+- Letters are stored upper-cased, except these, which store a symbol byte **[1070:48bf-48cb]**:
   `M` → `m`, `I` → A5 (∞), `U` → C8 (∪), `P` → EB (π), `G` → B5 (≥), `D` → A4 (≤), `O` → C6 (∅).
   So π reaches the check as EB, which step 5 turns into `pi`.
-- `T` and `N` replace the whole field with `|T|` and `|N|` (yes and no, *tak* and *nie*)
-  **[1070:48cd, 48d1]**.
-- `^` after an operand inserts `^` and an empty slot, so `x^2` is typed as a structure.
-- The toolbar buttons beside the field send the same keys as characters (1070:034a–046a: `p i U o
-  d g T N`).
-- After a wrong answer that leaves the question open the field keeps its text, and new keys are
-  added to it (`9`, wrong, `9` gives `99`); the C button clears it to `||` **[obs]**.
-- After `/` the cursor does not land after the slash: typing `-P/16` showed `- π / 61` and was
-  judged as that **[obs]**; the cursor rules are M5's.
-- After every key the field is laid out with the maths renderer; if the result is wider or taller
-  than the field (`\length` sets the width **[unconfirmed]**), the key is undone with a beep.
-- In teacher mode (DS:422f) a button fills the field with the first correct answer (1070:2bae).
+- Every key moves the cursor one stop on; `/` one more, and `* + - < = >` `D G d g` two more (past
+  the slots the repaint puts around them). So typing `-P/16` leaves the cursor before the `/`, and
+  the digits go in front of it: the field shows `- π / 61` and is judged as that **[code; obs]**.
+- `^` works only when the glyph is an operand and the character before it is an operand without a
+  `^` before it: `^` is then inserted before the glyph and a slot after it, and the cursor does not
+  move. Otherwise `^` does nothing **[code]**. The power button sends `^` (1070:4127).
+- **Fit:** after a key the formula is measured (*W*, *H*, *U*). If *U* > 50, *W* > width − 20,
+  *H* > height − 50 or 100 − *U* + *H* > height, the text is restored and the program beeps
+  (`MessageBeep` 0x30); the cursor is *not* restored **[code]**.
+- **Delete** (VK 2E, sent on as 0x222): a `/` after the glyph goes first; then an operand with `^`
+  before it loses both; an operator becomes a slot and the cursor moves back one; a slot after an
+  operator goes with it and the cursor moves back two; any other glyph but `{ | }` is deleted
+  **[code]**.
+- **Backspace** (only when the cursor is not 0), on the character before the cursor position: a `}`
+  closing a `\frac{…}{…}` or the first position inside a `\sqrt{` removes the whole structure and
+  puts the cursor on the glyph before it; an operand after `^` loses both; an operator becomes a slot
+  (cursor − 2); a slot after an operator goes with it (cursor − 3); any other character but `{ | }`
+  is deleted (cursor − 1) **[code]**.
+- **Arrows** (the key-down handler 1070:47e8 sends VK + 500 as characters): Right and Left go to the
+  nearest stop to that side within 7 pixels vertically (Right only when not on the last stop, Left
+  not on the first); Up and Down go to the nearest stop in that direction within 10 pixels
+  horizontally, or failing that to the stop in that direction closest sideways **[code]**. F1 opens
+  the help; Return is OK (0x43c) **[code]**.
+- **Mouse** (1070:3393): the first stop whose box *x* − 2 … *x* + 5, *y* − 8 … *y* + 2 contains the
+  point; elsewhere nothing changes **[code]**.
 
-Where `/` turns into `\frac{…}{…}` and the root button into `\sqrt{…}` is not traced yet; Backspace
-removes those structures whole (`AnswerField_Key`, case 8) **[code]**.
+### Buttons
+
+The answer window's keys, left to right (bitmaps FRAC, SQRT, PT, D25001-D25008 with D251xx pressed,
+CLEAR; [ui.md](ui.md#the-exercise-window)):
+
+| Key | Effect |
+|---|---|
+| a/b | Inserts `\frac{|}{|}`, cursor + 1 (into the numerator); at most six fractions, then a beep. A failed fit restores the text and moves the cursor back one **[code 1070:4189]**. |
+| √ | Inserts `\sqrt{|}` the same way, at most six **[code 1070:44c3]**. After a digit the cursor stays on the slot before the root **[code]**. |
+| □ⁿ | `^` **[code 1070:4127]**. |
+| π ∞ ∪ ∅ ≤ ≥ T N | The characters `p i U o d g T N` **[code 1070:034a-046a]**. |
+| C | The text becomes `||`; the cursor is kept and clamped by the repaint, so after a fraction the next one lands where the old cursor was (in e4 the new fraction got the denominator) **[obs]**. |
+| OK | Checks the answer ([checking an answer](#checking-an-answer)). |
+| book | Help **[unconfirmed what it opens]**. |
+
+- After a wrong answer that leaves the question open the field keeps its text, and new keys are
+  added to it (`9`, wrong, `9` gives `99`); the C button clears it **[obs]**.
+- In teacher mode (DS:422f) a button fills the field with the first correct answer (1070:2bae).
+- The power key shows the tooltip "wstaw potęgę" **[obs: e5]**; the port has no tooltips yet.
 
 ## Points and score
 

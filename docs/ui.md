@@ -1,0 +1,217 @@
+# Screens and windows
+
+The window layout of Pitagoras 2000 screen by screen, as the port must rebuild it (milestone M5).
+The program's own windows are not dialog resources ([formats.md](formats.md#executables)); its code
+creates them with fixed sizes and positions, so the numbers come from the running original. Evidence
+labels as in [PLAN.md](PLAN.md); everything here is **[obs]** unless marked otherwise.
+
+## Recording a screen
+
+`tools/wine/wndtree.c` is a small Win32 program that walks every window on the desktop and prints
+its class, text, id, styles and outer and client rectangles in screen coordinates. Wine runs 16- and
+32-bit programs under one window manager, so it sees the original's windows. Build it once with the
+host's MinGW; the `tree FILE` step of `tools/wine/run.sh` then records the screen at that point:
+
+```bash
+i686-w64-mingw32-gcc -O2 -s -o work/wndtree.exe tools/wine/wndtree.c
+```
+
+```bash
+python3 -I tools/wndtree.py work/m5/s4-exercise.txt
+```
+
+The second command prints the tree with each window's rectangle relative to its parent's client
+area (`x,y wxh`), plus `client dx,dy wxh` where the client area differs from the outer rectangle.
+The recordings below come from a 1024 × 768 display with the user's own Arial (`PIT_FONTS`); they
+stay in `work/`.
+
+## Window anatomy
+
+Window styles are hexadecimal Win16 styles.
+
+- **Top-level windows** (student choice, Zakres, chooser, exercise): a caption bar and a 3-pixel
+  frame (client offset 3,29). The exercise window is resizable: its frame is 4 pixels (client offset
+  4,30).
+- **Inner windows** ("Pytanie", "Wskazówki", "Obrazki", Tematy): child windows with style 54840000
+  (border and thick frame), so the client starts 4 pixels in on every side. "Odpowiedź" has style
+  54800000 and its client starts 3 pixels in. Their
+  caption is not a Windows caption but a child window of the same title at −1,−1 in the client,
+  one pixel wider than the client and 20 high. At its right end a 21 × 20 close button sits at
+  (caption width − 22), 0. The caption covers the top 19 pixels of the client, so content starts
+  below that (the picture pane draws from *y* = 30).
+- **Bitmap buttons** (toolbars, the answer window's keys): child windows with style 50800000 (a
+  1-pixel border), so the bitmap area is the button less 2 pixels.
+- **Text buttons** (OK, Anuluj, Pomoc, Usuń, Wskazówka) are of the class `Button` (BWCC look, slice 6).
+
+## The first screen
+
+The main window "Pitagoras" is at 25,25, 974 × 718 (client offset 4,49 below the menu: 966 × 665).
+It is not maximised; its place probably comes from `wpos.dat` **[unconfirmed]**.
+
+| Child (relative to the main client) | Rectangle | What |
+|---|---|---|
+| toolbar buttons | *x*,2 46 × 46 at *x* = 10, 57, 104, 151, 198, 245, 292, 339, 386, 433 (the last at *y* 1) | Zakres, Zadania, Sesja, Postępy, Testy, Drukuj, Notes, Kalkulat., Wyjście, Pomoc (order by *x*, matched with the screenshot) |
+| sound toggle | 496,10 40 × 32 | the speaker bitmap |
+| clock | 560,19 70 × 15 | `HH:MM:SS` |
+| background | 0,49 966 × 665 | holds the Tematy window; the `tlopit*.btm` picture. After a chooser has been opened it is 1024 × 696 |
+
+Pixels of the strip **[obs]** (the port's `--screen main` matches all 966 × 49 pixels apart from
+the clock's digits):
+
+- The strip is the button face (192,192,192) with a white line along the top row and the left
+  column of the client area.
+- Each button shows one EXE bitmap unchanged: Zakres `D1733`, Zadania `D1711`, Sesja `D1717`,
+  Postępy `D1730`, Testy `D1734`, Drukuj `D1732`, Notes `D1716`, Kalkulat. `D1731`, Wyjście `D1714`,
+  Pomoc `D1713`, all matched pixel for pixel; the sound toggle shows `SND1` while sound is on. The
+  `D37xx` twins (same pictures, other faces) are taken as the pressed state **[unconfirmed]**.
+- The clock is black, aliased Arial 13 px, digits 10 px high from 3 px below the window's top and
+  2 px from its left.
+
+The background (1050:0090) **[code 1050:0090, 1050:0385, 10a0:2332]**:
+
+- The program lists `\*.btm` in its folder and picks one of the names at random; with none it shows
+  the box "Brak plików *.btm" and paints the background with a plain brush (RGB 101,145,190
+  **[unconfirmed]**, read from the `CreateSolidBrush` argument 0x00BE9165).
+- The picture is drawn with `StretchBlt` to the window's width and its height less 49, so
+  722 × 481 becomes 966 × 616 at 0,0 of the background window. The original's pixels match a
+  nearest-neighbour stretch that samples the source at pixel centres (all but 38 of 188 496 pixels in
+  the right part of the screen, which the dialogs leave visible).
+- The menu item Tło (525) switches the picture off and on.
+
+Two more 46 × 46 buttons exist but are hidden (at 181 and 290): alternatives for the Testy and Notes
+places **[unconfirmed]**.
+
+**Wybór ucznia** (modal, top level) at 352,264, 320 × 240, client 314 × 208:
+
+| Control | Rectangle | Notes |
+|---|---|---|
+| combo box (id 555) | 30,57 255 × 94 | always-open list: edit 3,3 249 × 18 inside a sunken frame drawn over 0,0 256 × 23; list 0,23 255 × 68 |
+| OK (699), Usuń (701), Pomoc (702) | 27 / 117 / 207, 170, 80 × 26 | |
+
+The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control.
+
+## After choosing a student
+
+**Tematy** (inner window in the background) at 5,10, 510 × 568 (client 502 × 560); after a
+chooser has been opened it sits at 9,14.
+
+| Child (relative to the Tematy client) | Rectangle |
+|---|---|
+| caption "Tematy" | −1,−1 507 × 20 |
+| tabs Zadania, Podręcznik, Testy | 2 / 127 / 252, 22, 122 × 24 |
+| topic list (list box 200, owner-drawn tree, with a scroll bar: client 473 wide) | 5,54 490 × 392 |
+| the other tabs' lists (198, 196) | same place, hidden |
+| progress panel | 2,448 495 × 66; bars "Rozwiązane" 10,30 and "Wynik" 160,30, each 102 × 20 |
+| Przykłady (bitmap button) | 5,522 124 × 27 |
+| Pomoc | 363,522 124 × 27 |
+
+Painted details **[obs]**, in client coordinates:
+
+- Frame 4 pixels, rings from the outside 227, 255, 255, 245 top-left and 106, 166, 255, 245
+  bottom-right; the caption is (50,150,250) over client rows 0–16, then a navy row and a black row.
+- The tabs are the bitmaps `ZAD1`, `POD1`, `TST1` (122 × 25, the window shows the top 24 rows)
+  and their pressed forms; the page edge is black at y 45 and x 2 and white at y 46 and x 3. Along
+  the top, the black line runs only from x 373 to 492 (the tabs draw their own), and the white one
+  leaves out the open tab's 124 pixels.
+- Topic tree drawn as in [catalog.md](catalog.md#the-topic-tree); row 22, list font aliased Arial 13.
+- Progress panel: a 120 line at y 447 from x 3, then a 158 rectangle 2,448 495 × 66 with a white
+  line inside at the top and left and a 120 line at the bottom (y 512) and right (x 495); the titles
+  "Rozwiązane" and "Wynik" in red; bars sunken (120 / white) with `0 %` centred.
+- *Przykłady* is `EXAMPLE1` with a 158 border.
+
+**Pomocnik**, the helper with the animation, is a separate program (`HELP.BIN`, Delphi: class
+`TForm1`, an `TAnimate` inside) at 835,30, 149 × 197. It is M6.
+
+## Zakres
+
+Top level at 100,100, 370 × 350 (client 364 × 318): a picture of the two scopes 80,10 180 × 60
+("Zakres podstawowy" / "Zakres zaawansowany"), five check boxes 18 × 18 at 38, 100 + 30*k*
+(*k* = 0 … 4; the class names beside them are painted), OK (201) 140,286 and Pomoc (203) 245,286,
+both 90 × 26.
+
+Painted details **[obs; the port's boxes, rows and frame match the original's pixels]**: an etched
+panel 9,59 344 × 206; bold headings "Nowy system" (x 67) and "Stary system" (x 228) with their
+capitals' top at 78 and a black line under them at y 93 from x 65 to 299; the class names in Arial
+13 at x 66 and 206, capitals' top at 105 + 30*k*. The boxes are bitmaps: `D3301` ticked, `D1301`
+clear [unconfirmed for the clear one]; the picture is `ZKR1` or `ZKR2`. The bold headings and the
+button captions of the original are wider than the port's bold Arial (BWCC's font, slice 6).
+
+## The chooser ("Lista zadań")
+
+Top level at 464,210, 530 × 352 (client 524 × 320):
+
+| Control | Rectangle |
+|---|---|
+| exercise list (list box 525) | 12,35 150 × 162 |
+| preview of the exercise text | 175,35 335 × 191 |
+| "Poprzedni wynik" bar | 190,267 302 × 20 |
+| OK (605), Anuluj (606), Pomoc (223) | 40, 225 / 255 / 285, 93 × 25 |
+
+The red title bar with the topic name above the list is painted.
+
+Painted details **[obs; the port's title box, list and preview text match the original's pixels]**:
+
+- Title: a sunken box (120 top-left, white bottom-right) at 9,9, red inside, 24 pixels wider than
+  the topic name, which is white aliased Arial 13 at x = 23 with its capitals' top at 13.
+- List: 158 border; items 16 high, text at x + 1 with capitals 3 below the item's top; the
+  selection is (48,150,250) with white text and a focus rectangle of every other pixel inverted.
+  The list has no scroll bar.
+- Etched frames (120 rectangle with a white one 1 pixel lower right): the preview's 173,33 to
+  510,226; the result panel from 173,242 and the buttons' panel from 11,212, both running past the
+  client's bottom edge.
+- Preview: grey, a text page with x = 10, its first line box 15 pixels into the preview, page text
+  aliased ([catalog.md](catalog.md#the-chooser)).
+- "Poprzedni wynik:" at x 185, capitals' top 250; the bar sunken (120 top-left, white bottom-right)
+  with `0 %` centred.
+
+## The exercise window
+
+Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 603 (client offset 4,30:
+631 × 569).
+
+- Toolbar: eleven bitmap buttons 24 × 24 at *x* = 5, 35, 65, … , 275 (step 30) and 306 (25 wide), all
+  at *y* 5, with a 158 border. Left to right, bitmaps MBT9 (P, the question), MBT5 (x=?, the answer),
+  MBT6 (axes, the picture pane; MBT6C when the question has none), MBT4 (?, the hints), MBT10 (?△,
+  the hint pictures), MBT7 (a list), MBT8 (△●, drawing), MBT3 (▶▶, next question), MBT2 (◀◀,
+  previous), MBT1 (door, leave), MBTHELP **[obs]**. The A bitmap is the normal state and the B
+  bitmap shows only while a button is held; an open window does not keep its button down **[obs]**.
+  The button of the window opened last is framed by a red rectangle one pixel outside it (x=? when
+  the exercise opens, ? after opening the hints, the axes after opening the pane) **[obs]**. A
+  disabled button shows its A bitmap with every pixel that is neither white nor face grey kept only
+  where *x* + *y* is even (face grey elsewhere): ▶▶ and ◀◀ in a one-question exercise, ?△ when there
+  are no hint pictures **[obs]**. What MBT7 and MBT8 open, and whether a second click on an open
+  window's button closes it, is **[unconfirmed]**; the port opens and raises.
+- The points box "Zadanie za *N* pkt. / Do uzyskania *N* pkt." is painted: a grey (128) rectangle at
+  461,1, 156 × 32, then the two lines in white bold Arial (17 px in the port) from *x* 472, capitals
+  from *y* 3 and 20, each drawn opaque on the same grey (the second line's background covers the
+  first one's descenders) and cut at the box's edges **[obs]**. A line at *y* 36 (120) separates the
+  toolbar from the work area, whose colour is (153, 167, 201) **[obs]**.
+- Work area: a child at 0,37 631 × 532 holding the inner windows:
+
+| Inner window | Rectangle in the work area | Children (relative to its client) |
+|---|---|---|
+| Pytanie | 14,14 421 × 105 | caption −1,−1 414 × 20 |
+| Odpowiedź (window text "MathEdit") | 222,259 395 × 190, client offset 3,3 | caption −1,−1 395 × 20; twelve keys 22 × 22 at *y* 25, *x* = 10, 36, 62, 90, 115, 140, 165, 190, 215, 240, 265, 291 (fraction, root, power, π, ∞, ∪, ∅, ‹, ›, T, N, C, by the screenshot); OK 320,25 32 × 22; the book (help) 360,24 25 × 24 |
+| Wskazówki | 14,131 447 × 406 | caption −1,−1 440 × 20; Wskazówka (button 350) 5,25 110 × 24; page 5,55 389 × 328; scroll arrows 404,55 and 404,351, 22 × 32 |
+| Obrazki | 34,54 505 × 405 for 7SYM-01 | caption −1,−1 498 × 20 |
+
+The picture pane's outer size is computed from its picture ([render.md](render.md#the-picture-pane));
+its client area is that less 8 in each direction (497 × 397 here).
+
+Details of the inner windows **[obs]**:
+
+- Frames: Pytanie, Wskazówki and Obrazki have the 4-ring frame of [window anatomy](#window-anatomy);
+  Odpowiedź's 3 rings are 227, 255, 245 at the top left and 106, 166, 245 at the bottom right.
+- The caption's close button shows 20 × 19 pixels (the rest is clipped by the client): a 158 line
+  at its left and bottom, white along the top and the next column, 128 along the right and the row
+  above the bottom, face grey inside, a black ✕ 8 pixels wide from (6, 5).
+- Pytanie draws its question's text (not the exercise text) as a text page with the first line top
+  at 30 and the left margin 10; it also shows a 120 line down the client's left edge from *y* 19 to
+  4 pixels above the bottom, whose origin is not known.
+- The hints page is a child with a 158 border, inside a sunken line (120 at the top left, white at
+  the bottom right) drawn by the hints window; below it the horizontal scroll bar. After the last
+  page the down arrow shows SC_RED (red) instead of SC_DOWN1; when is **[unconfirmed]**.
+- The Wskazówka button is disabled after the last page (grey embossed text).
+
+A verdict ("źle!") is a standard message box titled "Informacja" (warning icon, OK), placed by
+Windows; the port draws its own.

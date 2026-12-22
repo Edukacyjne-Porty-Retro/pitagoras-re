@@ -3,6 +3,7 @@
 #include "pit/archive.hpp"
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
+#include "pit/ne.hpp"
 #include "pit/riff.hpp"
 #include "pit/strings.hpp"
 
@@ -87,6 +88,8 @@ std::string kind_of(const std::string& name, ByteView d, bool in_archive)
         return "riff";
     if (d.size() >= 2 && d[0] == 'B' && d[1] == 'M')
         return "bmp";
+    if (d.size() >= 2 && d[0] == 'M' && d[1] == 'Z')
+        return "exe";
     if (ends_with(up, ".EXF"))
         return "exf";
     if (in_archive || up == "PIT.LST")
@@ -182,6 +185,100 @@ void dump_bmp(ByteView d, std::string& out)
     const std::size_t end = b.pixels_offset + b.pixels.size();
     if (end != d.size())
         line(out, "  bmp trailing len=" + unum(d.size() - end) + " fnv=" + fnv1a64_hex(d.subspan(end)));
+}
+
+std::string hexn(std::uint32_t v, int digits)
+{
+    static const char hexdigits[] = "0123456789abcdef";
+    std::string s = "0x";
+    for (int i = digits - 1; i >= 0; --i)
+        s.push_back(hexdigits[(v >> (4 * i)) & 15]);
+    return s;
+}
+
+std::string name_or_id_text(const NameOrId& v)
+{
+    return v.id ? "#" + unum(*v.id) : dump_quote(view(v.text));
+}
+
+void dump_menu_items(const std::vector<MenuItem>& items, int level, std::string& out)
+{
+    for (const auto& it : items) {
+        std::string s = "    item level=" + num(level) + " flags=" + hexn(it.flags, 4);
+        s += (it.flags & 0x10) ? " popup"s : " id=" + unum(it.id);
+        line(out, s + " text=" + dump_quote(view(it.text)));
+        dump_menu_items(it.children, level + 1, out);
+    }
+}
+
+void dump_resource(ByteView d, const NeResource& r, std::string& out)
+{
+    const char* known = ne_type_name(r.type_id);
+    const std::string type = !(r.type_id & 0x8000) ? dump_quote(view(r.type_name))
+                           : *known               ? std::string(known)
+                                                  : "#" + unum(r.type_id & 0x7FFF);
+    const std::string name = (r.name_id & 0x8000) ? "#" + unum(r.name_id & 0x7FFF) : dump_quote(view(r.name));
+    std::string head = "  res type=" + type + " name=" + name + " offset=" + unum(r.offset) + " length="
+                     + unum(r.length) + " flags=" + hexn(r.flags, 4);
+    ByteView b;
+    try {
+        b = ne_resource_data(d, r);
+    } catch (const FormatError& e) {
+        line(out, head);
+        line(out, "    error " + dump_quote(view(std::string(e.what()))));
+        return;
+    }
+    line(out, head + " fnv=" + fnv1a64_hex(b));
+    try {
+        const std::uint16_t t = (r.type_id & 0x8000) ? r.type_id & 0x7FFF : 0;
+        if (t == 2) {
+            // read in order, so a short header fails at the same field as in tools/pitfmt.py
+            const std::uint32_t info = read_u32(b, 0);
+            const std::int32_t w = read_i32(b, 4), h = read_i32(b, 8);
+            const std::uint16_t planes = read_u16(b, 12), bpp = read_u16(b, 14);
+            const std::uint32_t comp = read_u32(b, 16), img = read_u32(b, 20), used = read_u32(b, 32),
+                                important = read_u32(b, 36);
+            line(out, "    bitmap info=" + unum(info) + " width=" + num(w) + " height=" + num(h) + " planes="
+                          + unum(planes) + " bpp=" + unum(bpp) + " compression=" + unum(comp) + " image_size="
+                          + unum(img) + " clr_used=" + unum(used) + " clr_important=" + unum(important));
+        } else if (t == 4) {
+            const Menu m = parse_menu(b);
+            line(out, "    menu version=" + unum(m.version) + " header_offset=" + unum(m.header_offset)
+                          + " end=" + unum(m.end));
+            dump_menu_items(m.items, 0, out);
+        } else if (t == 5) {
+            const Dialog g = parse_dialog(b);
+            std::string s = "    dialog style=" + hexn(g.style, 8) + " x=" + num(g.x) + " y=" + num(g.y) + " cx="
+                          + num(g.cx) + " cy=" + num(g.cy) + " menu=" + name_or_id_text(g.menu)
+                          + " class=" + dump_quote(view(g.class_name)) + " caption=" + dump_quote(view(g.caption));
+            if (g.point_size)
+                s += " font=" + unum(*g.point_size) + "," + dump_quote(view(g.face));
+            line(out, s + " items=" + unum(g.items.size()) + " end=" + unum(g.end));
+            for (const auto& it : g.items)
+                line(out, "    control x=" + num(it.x) + " y=" + num(it.y) + " cx=" + num(it.cx) + " cy=" + num(it.cy)
+                              + " id=" + unum(it.id) + " style=" + hexn(it.style, 8) + " class="
+                              + (it.class_code ? hexn(*it.class_code, 2) : dump_quote(view(it.class_name)))
+                              + " text=" + name_or_id_text(it.text) + " extra=" + hex(view(it.extra)));
+        } else if (t == 6 && (r.name_id & 0x8000)) {
+            for (const auto& str : parse_string_block(b, r.name_id & 0x7FFF))
+                line(out, "    string id=" + unum(str.id) + " text=" + dump_quote(view(str.text)));
+        }
+    } catch (const FormatError& e) {
+        line(out, "    error " + dump_quote(view(std::string(e.what()))));
+    }
+}
+
+void dump_exe(ByteView d, std::string& out)
+{
+    const MzHeader mz = parse_mz(d);
+    line(out, "  exe lfanew=" + unum(mz.lfanew) + " signature=" + dump_quote(view(mz.signature)));
+    if (mz.signature != Bytes{'N', 'E'})
+        return;
+    const NeModule m = parse_ne(d);
+    line(out, "  ne resource_table=" + unum(m.resource_table) + " align_shift=" + unum(m.align_shift)
+                  + " resources=" + unum(m.resources.size()));
+    for (const auto& r : m.resources)
+        dump_resource(d, r, out);
 }
 
 void decode_chunk(const RiffEvent& e, std::string& out)
@@ -324,6 +421,8 @@ void dump_file(const std::string& path, ByteView d, bool in_archive, std::string
             dump_riff(d, out);
         else if (kind == "bmp")
             dump_bmp(d, out);
+        else if (kind == "exe")
+            dump_exe(d, out);
         else if (kind == "exf")
             dump_strings(d, out, exf_xor_key, ":E");
         else if (kind == "strings")

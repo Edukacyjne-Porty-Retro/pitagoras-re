@@ -41,6 +41,7 @@ struct DrawOp {
         Hatch,     // points: left,top,right,bottom; black outline, black HS_BDIAGONAL hatch
         Pixel,     // points: x,y
         Clip,      // points: left,top,right,bottom (exclusive); empty: no clipping
+        Bitmap,    // points: x,y of the top-left corner; text: the EXE's bitmap name
     };
     Kind kind{};
     FontId font{};            // Text
@@ -56,13 +57,29 @@ struct MathBox {
     int width{}, height{}, up{};  // W, H, U of docs/render.md#boxes
 };
 
-// The preparation pass of a $...$ segment (without the dollars).
-std::string math_prepare(const std::string& segment);
+// The preparation pass of a $...$ segment (without the dollars). Without the substitution table
+// (step 5) it is the answer field's own rewrite on every repaint (docs/answers.md#the-answer-field).
+std::string math_prepare(const std::string& segment, bool table = true);
+
+// Where the answer field's cursor can stand: one entry per character drawn, other than a space,
+// and per slot ('|'), in drawing order. x is 3 right of the character's left edge, y 2 above the
+// bottom of its cell (docs/answers.md#the-answer-field).
+struct CursorStop {
+    int x{}, y{};
+    bool operator==(const CursorStop&) const = default;
+};
+
+// The answer field's drawing mode [code 1078:0fb8 with its first argument set]: the letters A B C
+// D X Y Z drawn in lower case, T and N as the bitmaps YES_B and NO_B, cursor stops recorded.
+struct MathEditor {
+    std::vector<CursorStop> stops;
+};
 
 // Lays out a $...$ segment at (x, y). Appends drawing operations when ops is not null.
 // small_scripts false uses the base font for scripts too, as pictures do.
 MathBox layout_math(const std::string& segment, int x, int y, const FontMetrics& m, Rgb color,
-                    std::vector<DrawOp>* ops, bool small_scripts = true);
+                    std::vector<DrawOp>* ops, bool small_scripts = true,
+                    MathEditor* editor = nullptr);
 
 // Lays out one text line with its top at y and left margin x, as TextPage_Paint does.
 // Returns the line's height (the distance to the next line's top).

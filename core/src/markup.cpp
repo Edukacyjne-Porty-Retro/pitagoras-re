@@ -150,6 +150,23 @@ Lines help_window_fixup(Lines lines)
     return lines;
 }
 
+// The loader puts a space after ',' '-' '.' ':' ';' that is followed by anything but a space, in the
+// exercise text and the question text (docs/markup.md). The last character is never looked at.
+Lines punctuation_spaces(Lines lines)
+{
+    for (Line& s : lines) {
+        for (std::size_t i = 0; i + 1 < s.size(); ++i) {
+            const char c = s[i];
+            if ((c == ',' || c == '-' || c == '.' || c == ':' || c == ';') && s[i + 1] != ' ') {
+                s.insert(s.begin() + static_cast<std::ptrdiff_t>(i + 1), ' ');
+                if (s.size() > 255)
+                    s.resize(255);
+            }
+        }
+    }
+    return lines;
+}
+
 Exercise parse_exercise(Lines items)
 {
     WorkList L{std::move(items)};
@@ -162,7 +179,7 @@ Exercise parse_exercise(Lines items)
     }
     if (const auto i = L.find("\\begin text", L.items.size())) {
         L.blank(i);
-        ex.text = L.block(i, "\\end text");
+        ex.text = punctuation_spaces(L.block(i, "\\end text"));
     }
     if (const auto i = L.find("[TL]", L.items.size())) {
         ex.title = from(L.get(i), 7).substr(0, 70);
@@ -209,6 +226,8 @@ Exercise parse_exercise(Lines items)
                 *p.field = L.block(i, p.end);
             }
         }
+        if (q.text)
+            q.text = punctuation_spaces(*q.text);
         if (q.help) {
             q.help->push_back(pad_line);
             q.help = help_window_fixup(*q.help);

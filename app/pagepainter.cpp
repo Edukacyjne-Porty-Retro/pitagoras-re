@@ -81,7 +81,7 @@ SizedFont sizedFont(const QStringList& families, int cell, int avgWidth, bool sy
     QFont f;
     f.setFamilies(families);
     f.setHintingPreference(QFont::PreferFullHinting);
-    f.setStyleStrategy(QFont::NoFontMerging);
+    f.setStyleStrategy(QFont::StyleStrategy(QFont::NoFontMerging | QFont::NoAntialias));
     f.setPixelSize(cell);
     const QRawFont raw = QRawFont::fromFont(f);
     const QByteArray os2 = raw.fontTable("OS/2"), head = raw.fontTable("head"), hhea = raw.fontTable("hhea"),
@@ -187,7 +187,8 @@ QString PageFonts::decode(pit::FontId f, const std::string& bytes)
     return QString::fromStdString(pit::cp1250_to_utf8(pit::ByteView(p, bytes.size())));
 }
 
-void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp>& ops)
+void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp>& ops,
+              const std::function<QImage(const QString&)>& bitmaps)
 {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, false);
@@ -239,7 +240,23 @@ void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp
                 p.setBrush(QBrush(Qt::black, Qt::BDiagPattern));
                 p.drawRect(box);
             } else {
-                p.setBrush(op.filled ? QBrush(QColor(op.fill.r, op.fill.g, op.fill.b)) : QBrush());
+                const QColor fill(op.fill.r, op.fill.g, op.fill.b);
+                if (op.filled) {
+                    // Filled like GDI: every pixel whose centre lies inside the ellipse inscribed in
+                    // left..right-1, top..bottom-1 (a 4 x 4 point is .##. #### #### .##.) [obs].
+                    const QRect cover = box.adjusted(0, 0, 1, 1);
+                    const double cx = cover.left() + (cover.width() - 1) / 2.0;
+                    const double cy = cover.top() + (cover.height() - 1) / 2.0;
+                    const double rx = cover.width() / 2.0, ry = cover.height() / 2.0;
+                    for (int y = cover.top(); y <= cover.bottom(); ++y) {
+                        const double dy = (y - cy) / ry;
+                        if (dy * dy > 1) continue;
+                        const double dx = rx * std::sqrt(1 - dy * dy);
+                        const int x0 = static_cast<int>(std::ceil(cx - dx)), x1 = static_cast<int>(std::floor(cx + dx));
+                        if (x0 <= x1) p.fillRect(QRect(x0, y, x1 - x0 + 1, 1), fill);
+                    }
+                    if (fill == QColor(Qt::black)) break;
+                }
                 p.drawEllipse(box);
             }
             p.setBrush(QBrush());
@@ -248,6 +265,9 @@ void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp
         case pit::DrawOp::Kind::Pixel:
             p.setPen(QPen(color, 0));
             p.drawPoint(op.points[0], op.points[1]);
+            break;
+        case pit::DrawOp::Kind::Bitmap:
+            if (bitmaps) p.drawImage(op.points[0], op.points[1], bitmaps(QString::fromStdString(op.text)));
             break;
         case pit::DrawOp::Kind::Clip:
             if (op.points.size() == 4)

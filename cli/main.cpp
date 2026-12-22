@@ -1,6 +1,8 @@
 // pit-tool: command-line access to the core (dumps, checks). Commands are added milestone by milestone.
 
 #include "pit/answer.hpp"
+#include "pit/answerfield.hpp"
+#include "pit/catalog.hpp"
 #include "pit/dump.hpp"
 #include "pit/evaluate.hpp"
 #include "pit/markup.hpp"
@@ -9,6 +11,7 @@
 #include "pit/scoring.hpp"
 #include "pit/version.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <optional>
@@ -27,12 +30,16 @@ void print_usage()
               "  dump <folder|file>   canonical dump of every file (docs/formats.md)\n"
               "  markup <folder>      parse trees of every exercise, textbook and glossary (docs/markup.md)\n"
               "  selftest <folder>    unknown commands and unresolved references in the markup\n"
+              "  catalog <folder>     topic trees, levels and the chooser's files of every topic (docs/catalog.md)\n"
               "  layout <line>...     drawing operations of text lines with fixed metrics (docs/render.md)\n"
               "  picture [--textbook] <line>...  one picture block at y=2 with fixed metrics\n"
               "  eval <expr>...       read expressions as the original does (docs/answers.md)\n"
               "  check [--evaluate] <typed> <correct>...  check an answer (docs/answers.md)\n"
               "  score <folder> <archive>/<member>#<n> <event>...  replay hints and answers on an exercise:\n"
               "                       hint:Q, answer:Q:TEXT (Q from 1), leave (docs/answers.md)\n"
+              "  type <step>...       replay keys in the answer field (fixed metrics, client 389x184):\n"
+              "                       text types its characters; :left :right :up :down :bs :del :frac\n"
+              "                       :root :clear :click:X,Y (docs/answers.md#the-answer-field)\n"
               "  --version            print the port version\n"
               "  --help               show this help");
 }
@@ -46,6 +53,46 @@ const char* end_name(pit::ExerciseEnd e)
     case pit::ExerciseEnd::Other: return "other (0)";
     }
     return "?";
+}
+
+std::string quoted(const std::string& s)
+{
+    const auto* p = reinterpret_cast<const std::uint8_t*>(s.data());
+    return pit::dump_quote(pit::ByteView(p, s.size()));
+}
+
+// Replays keys in the answer field and prints the text, the cursor and its stop after each step.
+int type_keys(const std::vector<std::string>& steps)
+{
+    const pit::FixedMetrics metrics;
+    pit::AnswerField field(metrics, 389, 184);
+    for (const std::string& step : steps) {
+        bool ok = true;
+        if (step == ":left") field.left();
+        else if (step == ":right") field.right();
+        else if (step == ":up") field.up();
+        else if (step == ":down") field.down();
+        else if (step == ":bs") field.backspace();
+        else if (step == ":del") field.del();
+        else if (step == ":frac") ok = field.fraction();
+        else if (step == ":root") ok = field.root();
+        else if (step == ":clear") field.clear();
+        else if (step.rfind(":click:", 0) == 0) {
+            int x = 0, y = 0;
+            if (std::sscanf(step.c_str() + 7, "%d,%d", &x, &y) != 2) {
+                std::fputs("pit-tool: :click:X,Y expects two numbers\n", stderr);
+                return 2;
+            }
+            field.click(x, y);
+        } else {
+            for (const char c : step) ok = field.key(static_cast<unsigned char>(c)) && ok;
+        }
+        const pit::CursorStop* s = field.cursorStop();
+        std::printf("%s -> %s cursor=%d", quoted(step).c_str(), quoted(field.text()).c_str(), field.cursor());
+        if (s) std::printf(" at %d,%d", s->x, s->y);
+        std::printf("%s\n", ok ? "" : " beep");
+    }
+    return 0;
 }
 
 // Replays a student's actions on one exercise and prints what the original shows after each.
@@ -154,6 +201,11 @@ int main(int argc, char** argv)
             std::fwrite(out.data(), 1, out.size(), stdout);
             return 0;
         }
+        if (cmd == "catalog" && argc == 3) {
+            const std::string out = pit::catalog_dump(argv[2]);
+            std::fwrite(out.data(), 1, out.size(), stdout);
+            return 0;
+        }
         if (cmd == "selftest" && argc == 3) {
             std::string report;
             const int rc = pit::markup_selftest(argv[2], report);
@@ -207,6 +259,7 @@ int main(int argc, char** argv)
             std::puts(v == pit::Verdict::Correct ? "correct" : v == pit::Verdict::Wrong ? "wrong" : "bad expression");
             return 0;
         }
+        if (cmd == "type" && argc >= 3) return type_keys(std::vector<std::string>(argv + 2, argv + argc));
         if (cmd == "score" && argc >= 4)
             return score(argv[2], argv[3], std::vector<std::string>(argv + 4, argv + argc));
         if (cmd == "--version") {

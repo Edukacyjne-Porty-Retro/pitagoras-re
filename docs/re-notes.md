@@ -76,6 +76,11 @@ Rules written up in [markup.md](markup.md).
   `ExLines_Find` (10b8:04d9) returns the first line in the window that contains a key (0 if none);
   `ExLines_FindRequired` (10b8:03fc) shows a message box and calls `TerminateApp` instead. Keywords
   are Pascal strings in the code segment at 10b8:0565–0646. Consumed lines become `---` (10b8:059e).
+  The punctuation spaces (`markup.md`) are two copies of one loop: 10b8:0a62–0afe over the exercise
+  text (field +0x49, skipped with the text search when the last parameter, at BP+6, is non-zero) and
+  10b8:1149–11e5 over the question text (+0x9d); the test is the byte ranges 0x2c–0x2e and 0x3a–0x3b
+  and a following byte other than 0x20, then `Insert(' ', s, i+1)` (1128:180c). The help (+0xad) and
+  the pictures (+0xb3) are not touched.
 - `HelpPages_Prepare` (1030:2ef6): `\inside`, `\firstfree`, the leading `[NX]`.
 - Hints window: `HintsWin_NextHint` 1030:2dd3 (the *Wskazówka* button: reveals a page, sends 0x4d2
   with the page's cost from page object +0xa3 to the exercise window), `HintsPage_Reveal` 1030:419d
@@ -194,6 +199,12 @@ Rules in [answers.md](answers.md).
   1070:489d, cursor-position glyphs set 1070:487b, inserted symbols 1070:48bd–48d1),
   `AnswerField_Clear` 1070:02c2 (`||`), `AnswerField_FillTeacher` 1070:2bae, the toolbar buttons
   1070:034a–046a (`AnswerField_BtnPi` …, each `SendMessage(WM_CHAR, c)`).
+  The repaint 1070:6427 (rewrite, T/N rule, layout, cursor clamp, the XOR caret), the caret blink handler
+  1070:2957 (flips +0x4e and XOR-draws the caret when it has the focus, else invalidates its box), the mouse handler 1070:3393, the power button 1070:4127, fraction 1070:4189, root
+  1070:44c3, the key-down handler 1070:47e8 (arrows as VK + 500, Delete as 0x222, F1, Return as
+  0x43c), the editor-mode layout entry 1078:0177 and its character path in `Math_Box` 1078:0fb8
+  (stops, lowercase variables, the YES_B/NO_B bitmaps; strings DS:2592 `yes_b`, DS:2598 `no_b`).
+  Rules in `answers.md#the-answer-field`.
 
 ## Settings files
 
@@ -201,6 +212,23 @@ Rules in [answers.md](answers.md).
   3cdc, 2e66 (2 bytes), 3414, 33fc, 341a).
 - `PIT.WTS`: 10c8:000a opens it with record size 1 and reads one byte; only success matters.
 - `ZK.DAT`: 1008:0048 reads 11 bytes into a dialog object at +0x0e; also used at 1010:00c6, 1010:0dd3.
+
+## Catalog: Zakres, levels, chooser [Ghidra 1010, 1020, 10a0]
+
+Rules in [catalog.md](catalog.md).
+
+- 1010:00c5 `Zakres` set-up: reads `ZK.DAT` and sets the scope picture and the five boxes.
+- 1010:029a `Zakres` OK: writes `ZK.DAT`, `BANK.CFG` (names at 1010:0272 `pit-p.bnk`, 1010:027c
+  `pit-l.bnk`) and `PIT.LST` (`E` + `MOD.DAT` entry *k* or *k* + 5 per ticked box, then `/E/`).
+  The class names beside the boxes are Pascal strings at 1130:06c8–089f.
+- 10a0:0441 loads the levels: `PIT.LST` records `E` (archive, into the collection at DS:48b4, at
+  most 8) and `S`, up to `/E/`; each archive's `LIST.DAT` is read and its `COUNT.DAT` summed.
+- 1020:1be7 builds the chooser list: the topic's ids between `[` `]` split at `,`; each `LIST.DAT`
+  record split at the first `#`; `Pos(id, key) > 0` takes it, once per matching id; constants at
+  1020:1bcc (`[`, `]`, `,`, `#`, `1`, `2`, `\ex`, `name.dat`).
+- 1020:2336 reads a file's first record and tests for `\ex` in its first 20 bytes (example or not).
+- 1020:2d33 labels the entries: `W_EXER` (PIT.WRD record 0x28) or `Przykład`, `N`, and the level's
+  `NAME.DAT` in parentheses; LB_INSERTSTRING in order.
 
 ## Wine: crash after choosing a student is a Wine bug **[obs]**
 
@@ -334,7 +362,8 @@ From `tools/wine/container.sh tools/wine/run.sh` (1024×768 Xvfb):
 - Main window (title "Pitagoras"), maximised, with menu *Plik, Wyniki, Narzędzia, Opcje, Pomoc*, and a
   toolbar of bitmap buttons with captions: *Zakres, Zadania, Sesja, Postępy, Testy, Drukuj, Notes,
   Kalkulat., Wyjście, Pomoc*, then a sound toggle and a clock (`HH:MM:SS`).
-- The client area shows one of the `tlopit*.btm` backgrounds (3D shapes on a grid).
+- The client area shows one of the `tlopit*.btm` backgrounds (3D shapes on a grid), picked at random
+  from `\*.btm` and stretched (1050:0090, 1050:0385; details in [ui.md](ui.md#the-first-screen)).
 - A modal dialog "Wybór ucznia": "Wybierz ucznia z listy lub dopisz nowego:", an edit field pre-filled
   with "Uczeń" (the contents of `PIT.NAM`), an empty list, and buttons *OK, Usuń, Pomoc* in the BWCC
   style.

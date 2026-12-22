@@ -2,12 +2,15 @@
 // The whole-folder check against the Python reference reader is tools/check.sh.
 
 #include "pit/answer.hpp"
+#include "pit/answerfield.hpp"
 #include "pit/archive.hpp"
+#include "pit/catalog.hpp"
 #include "pit/evaluate.hpp"
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
 #include "pit/dump.hpp"
 #include "pit/markup.hpp"
+#include "pit/ne.hpp"
 #include <cmath>
 #include "pit/mathlayout.hpp"
 #include "pit/picture.hpp"
@@ -475,6 +478,10 @@ void test_scoring()
         const auto c = pit::hint_paging({"a", "[NX]", "b", "[NX]"});
         check(c.costs == std::vector<int>{0, 0}, "hints: pages without \\lose cost nothing; a closing [NX] ends a page");
         check(pit::hint_paging({}).costs.empty(), "hints: none");
+        using Shown = std::vector<std::size_t>;
+        check(a.shown == Shown{0, 4, 7, 9} && a.lines.size() == 9, "hints: lines shown after each click");
+        check(b.shown == Shown{4, 6} && b.lines.size() == 6 && b.lines[0] == "\\firstfree",
+              "hints: the free page is shown at once; the leading [NX] line is not paged");
     }
 
     {
@@ -495,6 +502,157 @@ void test_scoring()
     check(pit::markup_byte("300") == 44 && pit::markup_byte("x") == 0, "markup numbers kept in a byte");
 }
 
+void test_ne()
+{
+    // menu: popup "&A" { item 7 "x", item 8 (end) "y" }, item 9 (end) "z"
+    const pit::Bytes menu = {0, 0, 0, 0, 0x10, 0, '&', 'A', 0, 0, 0, 7, 0, 'x', 0, 0x80, 0, 8, 0, 'y', 0,
+                             0x80, 0, 9, 0, 'z', 0};
+    const pit::Menu m = pit::parse_menu(menu);
+    check(m.items.size() == 2 && m.items[0].children.size() == 2 && m.items[0].children[1].id == 8
+              && m.items[1].id == 9 && m.end == menu.size(),
+          "NE menu: popup with two items, then a last item");
+    // dialog: style DS_SETFONT, one static control with an ordinal text
+    const pit::Bytes dlg = {0x40, 0, 0, 0, 1, 1, 0, 2, 0, 30, 0, 20, 0, 0, 0, 'T', 0, 8, 0, 'H', 0,
+                            3, 0, 4, 0, 10, 0, 8, 0, 101, 0, 0, 0, 0, 0x50, 0x82, 0xFF, 5, 0, 0};
+    const pit::Dialog g = pit::parse_dialog(dlg);
+    check(g.cx == 30 && g.caption == pit::Bytes{'T'} && g.point_size == 8 && g.items.size() == 1
+              && g.items[0].class_code == 0x82 && g.items[0].text.id == 5 && g.end == dlg.size(),
+          "NE dialog: font, one control with a class code and an ordinal text");
+    pit::Bytes block(16, 0);
+    block[1] = 2;
+    block.insert(block.begin() + 2, {'o', 'k'});
+    const auto strs = pit::parse_string_block(block, 3);
+    check(strs.size() == 1 && strs[0].id == 33 && strs[0].text == pit::Bytes{'o', 'k'},
+          "NE string block: block 3 holds ids 32..47");
+    bool threw = false;
+    try {
+        pit::parse_menu(pit::Bytes{0, 0, 0, 0, 0, 0, 1, 0, 'x'});
+    } catch (const pit::FormatError&) {
+        threw = true;
+    }
+    check(threw, "NE menu: unterminated text is an error");
+}
+
+void test_catalog()
+{
+    const auto nodes = pit::parse_tree({"\xDA *ALGEBRA[10,11]", "|     \xC3 %Liczby[10]", "plain", "/E/", "%after"});
+    check(nodes.size() == 3 && nodes[0].section && nodes[0].label == "ALGEBRA" && nodes[0].ids == "10,11"
+              && !nodes[1].section && nodes[1].marker == 8 && nodes[1].label == "Liczby" && nodes[2].marker == 5,
+          "catalog: tree lines up to /E/, sections, topics and lines without a marker");
+    check(pit::split_ids("10,11,") == pit::Lines{"10", "11", ""}, "catalog: ids split at commas");
+    const pit::Bytes zk = {2, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1};
+    const pit::Scope sc = pit::parse_zk(zk);
+    const pit::Lines mod = {"p5", "p6", "p7", "p8", "pe", "l1", "l2", "l3", "l4", "lm", "/E/"};
+    check(sc.scope == 2 && pit::scope_bank(sc) == "pit-l.bnk" && pit::scope_levels(sc, mod) == pit::Lines{"l2", "l4", "lm"},
+          "catalog: the advanced scope takes the ticked boxes 6..10");
+    check(pit::scope_levels(pit::parse_zk(pit::Bytes{1, 1}), mod) == pit::Lines{"p5"}, "catalog: a short ZK.DAT");
+    check(pit::pit_lst_levels({"E", "a.res", "S", "b", "E", "c.res", "/E/", "E", "d"}) == pit::Lines{"a.res", "c.res"},
+          "catalog: PIT.LST levels after E records, up to /E/");
+    check(pit::bank_name(pit::Bytes{'p', '.', 'b', '\r', '\n'}) == "p.b", "catalog: BANK.CFG up to a control byte");
+    check(pit::wrd_value({"W_OK      = \"OK\"", "W_EXER    = \"Zadanie\""}, "W_EXER") == "Zadanie"
+              && pit::wrd_value({"W_X = \"a\""}, "W") == "",
+          "catalog: PIT.WRD values by key");
+}
+
+void test_answer_field()
+{
+    // Key sequences typed into the original under Wine (docs/answers.md#the-answer-field).
+    const pit::FixedMetrics m;
+    pit::AnswerField f(m, 389, 184);
+    const auto typed = [&](const std::string& keys) {
+        for (const char c : keys) f.key(static_cast<unsigned char>(c));
+    };
+    check(f.text() == "||" && f.cursor() == 0, "field: starts as || on the first stop");
+    typed("12+3");
+    check(f.text() == "|12|+|3|" && f.cursor() == 6, "field: an operator gets a slot on each side");
+    f.left();
+    f.left();
+    f.backspace();
+    check(f.text() == "|12|+|3|" && f.cursor() == 4, "field: Backspace after a slot does nothing");
+    f.right();
+    f.right();
+    f.backspace();
+    check(f.text() == "|123|" && f.cursor() == 3, "field: Backspace after an operator's slot removes both");
+    f.backspace();
+    check(f.text() == "|13|" && f.cursor() == 2, "field: Backspace removes the character before");
+
+    f.set("||", 0);
+    typed("-P/16");
+    check(f.text() == "||-|\xeb|/|61|", "field: -P/16 shows - pi / 61, as observed");
+
+    f.set("||", 0);
+    f.fraction();
+    check(f.text() == "|\\frac{|}{|}|" && f.cursor() == 1, "field: a fraction, cursor in the numerator");
+    typed("1");
+    f.down();
+    check(f.cursor() == 4, "field: Down from the numerator's end goes to the nearest stop below");
+    f.backspace();
+    check(f.text() == "||" && f.cursor() == 0, "field: Backspace after a fraction removes it");
+
+    f.clear();
+    typed("9");
+    f.clear();
+    f.fraction();
+    typed("1");
+    f.down();
+    typed("2");
+    check(f.text() == "|\\frac{|}{12|}|", "field: C keeps the cursor; the fraction fills from the denominator");
+
+    f.clear();
+    typed("x2");
+    check(f.cursor() == 3, "field: C left the cursor on the last stop");
+    typed("^");
+    check(f.text() == "|X2|", "field: ^ on a slot does nothing");
+    f.left();
+    typed("^");
+    check(f.text() == "|X^2|" && f.cursor() == 2, "field: ^ raises the operand under the cursor");
+    f.set("|X|", 1);
+    typed("^");
+    check(f.text() == "|X|", "field: ^ needs an operand before the one under the cursor");
+
+    f.set("||", 0);
+    f.root();
+    typed("2");
+    check(f.text() == "|\\sqrt{2|}|", "field: typing into a root");
+    f.left();
+    f.backspace();
+    check(f.text() == "||" && f.cursor() == 0, "field: Backspace on the root's first stop removes it");
+    f.set("|5|\\sqrt{2|}|", 3);
+    f.backspace();
+    check(f.text() == "|5|" && f.cursor() == 2, "field: the cursor goes to the stop before the root");
+    f.set("|5|", 1);
+    f.root();
+    check(f.text() == "|5|\\sqrt{|}|" && f.cursor() == 2, "field: a root after a digit leaves the cursor before it");
+
+    f.set("|12|", 2);
+    typed("T");
+    check(f.text() == "|T|", "field: T makes the answer |T|");
+    std::vector<pit::DrawOp> ops = f.draw();
+    check(!ops.empty() && ops[1].kind == pit::DrawOp::Kind::Bitmap && ops[1].text == "YES_B",
+          "field: T is drawn as the YES_B bitmap");
+
+    f.set("||", 0);
+    typed("xyp");
+    ops = f.draw();
+    check(ops.size() > 2 && ops[1].text == "x", "field: X is drawn in lower case");
+    check(f.stops().size() == 5 && f.stops()[1].x == 29 && f.stops()[1].y == 114,
+          "field: stops 3 right of the character, 2 above its cell bottom");
+    f.click(36, 110);
+    check(f.cursor() == 2, "field: a click picks the stop under it");
+
+    f.set("||", 0);
+    for (int k = 0; k < 6; ++k) {
+        f.fraction();
+        f.right();
+    }
+    const std::string six = f.text();
+    check(!f.fraction() && f.text() == six, "field: no seventh fraction");
+
+    f.set("||", 0);
+    typed(std::string(80, '7'));
+    check(f.text().size() < 70, "field: keys that would not fit are refused");
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -502,12 +660,15 @@ int main()
     test_archive();
     test_strings();
     test_bmp();
+    test_ne();
+    test_catalog();
     test_riff();
     test_markup();
     test_layout();
     test_picture();
     test_answers();
     test_scoring();
+    test_answer_field();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

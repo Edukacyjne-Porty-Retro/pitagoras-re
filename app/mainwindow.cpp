@@ -1,0 +1,249 @@
+#include "mainwindow.hpp"
+
+#include "exercisewindow.hpp"
+
+#include "chooserdialog.hpp"
+#include "session.hpp"
+#include "studentdialog.hpp"
+#include "topicswindow.hpp"
+#include "widgets.hpp"
+#include "zakresdialog.hpp"
+
+#include <QAction>
+#include <QDir>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPainter>
+#include <QRandomGenerator>
+#include <QTime>
+#include <QTimer>
+
+#include <functional>
+
+namespace {
+
+// The main window's client area below the menu, and the toolbar strip (docs/ui.md).
+constexpr int kClientWidth = 966;
+constexpr int kClientHeight = 665;
+constexpr int kToolbarHeight = 49;
+const QColor kFace(192, 192, 192);
+const QColor kNoPicture(101, 145, 190);  // the brush 1050:0385 paints without a picture
+
+// Menu ids of PITMENU (docs/formats.md#executables).
+constexpr int kCmdZakres = 301;
+constexpr int kCmdExit = 302;
+constexpr int kCmdStudent = 310;
+constexpr int kCmdBackground = 525;
+
+// The client area: the button face, with a white line along its top and left edges [obs].
+class Client : public QWidget {
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), kFace);
+        p.setPen(Qt::white);
+        p.drawLine(0, 0, width() - 1, 0);
+        p.drawLine(0, 0, 0, height() - 1);
+    }
+};
+
+// The clock: HH:MM:SS in aliased Arial 13 px, 2 px from the left, digits from 3 px below the top
+// of its 70 x 15 window [obs: matches the original's pixels].
+class Clock : public QWidget {
+public:
+    explicit Clock(QWidget* parent) : QWidget(parent)
+    {
+        QFont f(QStringLiteral("Arial"));
+        f.setPixelSize(13);
+        f.setStyleStrategy(QFont::NoAntialias);
+        setFont(f);
+        auto* timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, qOverload<>(&QWidget::update));
+        timer->start(1000);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setPen(Qt::black);
+        p.drawText(2, 3 + QFontMetrics(font()).ascent() - 2, QTime::currentTime().toString(QStringLiteral("HH:mm:ss")));
+    }
+};
+
+}  // namespace
+
+Background::Background(const QString& folder, const QString& pick, QWidget* parent) : QWidget(parent)
+{
+    // Every *.btm in the data folder, one of them at random (1050:0090).
+    const QStringList files = QDir(folder).entryList({QStringLiteral("*.btm")}, QDir::Files, QDir::Name | QDir::IgnoreCase);
+    QString file = pick;
+    if (file.isEmpty() && !files.isEmpty())
+        file = files.at(static_cast<int>(QRandomGenerator::global()->bounded(files.size())));
+    if (!file.isEmpty())
+        picture_ = QImage(findDataFile(folder, file), "BMP");
+}
+
+void Background::setShowPicture(bool on)
+{
+    show_ = on;
+    update();
+}
+
+void Background::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    if (show_ && !picture_.isNull()) {
+        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+        p.drawImage(QRect(0, 0, width(), height() - kToolbarHeight), picture_);
+    } else {
+        p.fillRect(rect(), kNoPicture);
+    }
+}
+
+MainWindow::MainWindow(Session& session, const ExeResources& res, const QString& background)
+    : session_(session), res_(res)
+{
+    const QString& folder = session.folder();
+    setWindowTitle(QStringLiteral("Pitagoras"));
+    auto* client = new Client(this);
+    client->setFixedSize(kClientWidth, kClientHeight);
+    setCentralWidget(client);
+
+    background_ = new Background(folder, background, client);
+    background_->setGeometry(0, kToolbarHeight, kClientWidth, kClientHeight);
+    topics_ = new TopicsWindow(session, res, background_);
+    topics_->move(5, 10);
+    connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
+    buildMenu(res);
+    buildToolbar(res);
+    move(25, 25);
+}
+
+void MainWindow::buildMenu(const ExeResources& res)
+{
+    const auto menu = res.menu(QStringLiteral("PITMENU"));
+    if (!menu)
+        return;
+    // MF_GRAYED 0x01, MF_DISABLED 0x02, MF_CHECKED 0x08, MF_POPUP 0x10; an item with id 0 and no text
+    // is a separator.
+    std::function<void(QMenu*, const std::vector<pit::MenuItem>&)> fill = [&](QMenu* m, const auto& items) {
+        for (const auto& it : items) {
+            const QString text = fromCp1250(it.text);
+            if (it.flags & 0x10) {
+                fill(m->addMenu(text), it.children);
+            } else if (it.id == 0 && it.text.empty()) {
+                m->addSeparator();
+            } else {
+                QAction* a = m->addAction(text);
+                a->setData(it.id);
+                a->setEnabled(!(it.flags & 0x03));
+                if (it.flags & 0x08) {
+                    a->setCheckable(true);
+                    a->setChecked(true);
+                }
+                const int id = it.id;
+                connect(a, &QAction::triggered, this, [this, id] { command(id); });
+            }
+        }
+    };
+    for (const auto& top : menu->items) {
+        const QString text = fromCp1250(top.text);
+        if (top.flags & 0x10)
+            fill(menuBar()->addMenu(text), top.children);
+    }
+}
+
+void MainWindow::buildToolbar(const ExeResources& res)
+{
+    QWidget* client = centralWidget();
+    // Buttons in the order of the original's toolbar, at the recorded places (docs/ui.md); each
+    // bitmap D17xx matches the original's button pixel for pixel; D37xx is assumed to be the
+    // pressed face.
+    struct Tool {
+        const char* id;
+        int x, y, command;
+    };
+    static const Tool tools[] = {
+        {"33", 10, 2, 301}, {"11", 57, 2, 0},  {"17", 104, 2, 303}, {"30", 151, 2, 311}, {"34", 198, 2, 912},
+        {"32", 245, 2, 370}, {"16", 292, 2, 305}, {"31", 339, 2, 306}, {"14", 386, 2, kCmdExit}, {"13", 433, 1, 307},
+    };
+    for (const Tool& t : tools) {
+        auto* b = new ui::BitmapButton(res.bitmap(QStringLiteral("D17") + t.id), res.bitmap(QStringLiteral("D37") + t.id), client);
+        b->move(t.x, t.y);
+        const int id = t.command;
+        connect(b, &QAbstractButton::clicked, this, [this, id] { command(id); });
+    }
+    auto* sound = new ui::BitmapButton(res.bitmap(QStringLiteral("SND1")), res.bitmap(QStringLiteral("SND2")), client);
+    sound->setCheckable(true);
+    sound->move(496, 10);
+
+    auto* clock = new Clock(client);
+    clock->setGeometry(560, 19, 70, 15);
+}
+
+void MainWindow::command(int id)
+{
+    if (id == kCmdExit)
+        close();
+    else if (id == kCmdZakres)
+        openZakres();
+    else if (id == kCmdStudent)
+        chooseStudent();
+    else if (id == kCmdBackground) {
+        for (QAction* a : menuBar()->findChildren<QAction*>())
+            if (a->data().toInt() == kCmdBackground)
+                background_->setShowPicture(a->isChecked());
+    }
+}
+
+void MainWindow::chooseStudent()
+{
+    StudentDialog dlg(session_.folder(), this);
+    if (dlg.exec() == QDialog::Accepted)
+        student_ = dlg.student();
+}
+
+void MainWindow::openZakres()
+{
+    ZakresDialog dlg(session_.scope(), res_, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    session_.setScope(dlg.scope());
+    topics_->reload();
+}
+
+void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examples)
+{
+    ChooserDialog dlg(session_, name, ids, examples, this);
+    if (dlg.empty()) {
+        // W_NO1 + " " + W_NO2 in a box titled W_ERR (1020:1be7).
+        QMessageBox::warning(this, session_.word("W_ERR"),
+                             session_.word("W_NO1") + QLatin1Char(' ') + session_.word("W_NO2"));
+        return;
+    }
+    if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
+    openExercise(name, *dlg.chosen());
+}
+
+ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index)
+{
+    // The exercise is picked at random again, apart from the chooser's preview (docs/re-notes.md).
+    std::optional<pit::Exercise> ex;
+    try {
+        ex = pickExercise(pit::parse_exf(session_.data().records(entry.archive, entry.member)), index);
+    } catch (const pit::FormatError&) {
+    }
+    if (!ex) return nullptr;
+    auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
+    w->setAttribute(Qt::WA_DeleteOnClose);
+    // At 335,115 on the screen while the main window is at 25,25 [obs].
+    w->move(pos() + QPoint(310, 90));
+    w->show();
+    return w;
+}

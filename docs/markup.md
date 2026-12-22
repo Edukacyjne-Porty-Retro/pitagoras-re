@@ -77,9 +77,16 @@ Default windows in help **[code]**: a `\scale` line at position 2 … n−1 whos
 `\window` lines, and with no `\window` line before it, gets `\window 0,0,35,7` inserted before it.
 A `\scale` on the first line without a `\window` after it gets `\window 0,0,45,9`.
 
-Text blocks get one more transformation at load time, which the port leaves to the renderer (M3):
-after each `,` `-` `.` `:` `;` that is followed by something other than a space, a space is
-inserted, inside `$…$` too **[code]**.
+The exercise text and every question's text (not help, not pictures) get one more change at load
+time: after each `,` `-` `.` `:` `;` that is followed by something other than a space, a space is
+inserted, inside `$…$` too; the line's last character is never looked at, and a line stays within
+255 characters **[code: `ExerciseFile_Load` 10b8:0a91 and 10b8:1178]**. Both readers apply it, so the
+dumps show the changed lines. Thus `(3,4)` is shown as `(3, 4)`, as in the original's question window
+and chooser preview **[obs]**. The loader works on a 255-byte buffer that keeps the previous line's
+bytes, so for a line of 0 or 1 characters it reads a stale byte and may append a space; the readers
+leave such lines alone **[code, unconfirmed whether it ever matters]**. The loop over the exercise
+text is skipped when the loader's last parameter is set (it then reads no exercise text at all);
+the port always takes the other path **[code]**.
 
 ## Line classes
 

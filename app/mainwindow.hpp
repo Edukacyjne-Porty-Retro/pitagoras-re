@@ -1,0 +1,66 @@
+#pragma once
+
+// The main window "Pitagoras" (docs/ui.md#the-first-screen): the PITMENU menu, the toolbar of
+// bitmap buttons, the sound toggle, the clock, the background picture and the Tematy window in it.
+
+#include "exeresources.hpp"
+#include "pit/catalog.hpp"
+
+#include <QAbstractButton>
+#include <QImage>
+#include <QMainWindow>
+#include <QWidget>
+
+// The work area below the toolbar: a *.btm picture from the data folder, stretched to the window's
+// width and its height less 49 (StretchBlt, 1050:0385), or a plain colour without one.
+class Background : public QWidget {
+    Q_OBJECT
+public:
+    // pick: a file name to use instead of a random one (screen tests).
+    Background(const QString& folder, const QString& pick, QWidget* parent);
+    bool hasPicture() const { return !picture_.isNull(); }
+    void setShowPicture(bool on);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    QImage picture_;
+    bool show_ = true;
+};
+
+class ExerciseWindow;
+class Session;
+class TopicsWindow;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    MainWindow(Session& session, const ExeResources& res, const QString& background = {});
+
+    TopicsWindow* topics() const { return topics_; }
+
+    // The student chosen in "Wybór ucznia"; empty before.
+    QString student() const { return student_; }
+
+public slots:
+    void chooseStudent();
+    void openZakres();
+    void openTopic(const QString& name, const pit::Line& ids, bool examples);
+
+public:
+    // Opens an exercise of the chosen file: at random, or the one with this 0-based index among those
+    // with a text. Null when the file has none.
+    ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1);
+
+private:
+    void buildMenu(const ExeResources& res);
+    void buildToolbar(const ExeResources& res);
+    void command(int id);
+
+    Session& session_;
+    const ExeResources& res_;
+    QString student_;
+    Background* background_ = nullptr;
+    TopicsWindow* topics_ = nullptr;
+};

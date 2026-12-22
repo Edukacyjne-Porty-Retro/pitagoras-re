@@ -1,0 +1,73 @@
+#pragma once
+
+// "Tematy" (docs/ui.md#after-choosing-a-student): an inner window of the background with the tabs
+// Zadania, Podręcznik and Testy, the topic tree of the current bank, the progress panel, Przykłady
+// and Pomoc.
+
+#include "pit/catalog.hpp"
+
+#include <QAbstractScrollArea>
+#include <QImage>
+#include <QWidget>
+
+#include <vector>
+
+class ExeResources;
+class Session;
+namespace ui {
+class BitmapButton;
+}
+
+// The owner-drawn tree of MTREE.DAT or MPODR.DAT (docs/catalog.md#the-topic-tree): one 22-pixel row
+// per line, the box characters drawn as lines, a section or topic icon and the name.
+class TopicList : public QAbstractScrollArea {
+    Q_OBJECT
+public:
+    TopicList(const ExeResources& res, QWidget* parent);
+    void setNodes(std::vector<pit::TreeNode> nodes);
+    const std::vector<pit::TreeNode>& nodes() const { return nodes_; }
+    int current() const { return current_; }
+    void setCurrent(int row);
+
+signals:
+    void activated(int row);  // Return or a double click
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+
+private:
+    int rowAt(int y) const;
+    void updateScroll();
+
+    std::vector<pit::TreeNode> nodes_;
+    int current_ = 0;
+    QImage section_, topic_;
+};
+
+class TopicsWindow : public QWidget {
+    Q_OBJECT
+public:
+    TopicsWindow(Session& session, const ExeResources& res, QWidget* parent);
+    void reload();  // after the scope changed
+    TopicList* list() const { return lists_[0]; }
+
+signals:
+    // A topic was opened: its name and ids; examples for the Przykłady button.
+    void topicOpened(const QString& name, const pit::Line& ids, bool examples);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    void showTab(int tab);
+    void open(int tab, int row, bool examples);
+
+    Session& session_;
+    ui::BitmapButton* tabs_[3] = {};
+    TopicList* lists_[3] = {};
+    int tab_ = 0;
+};

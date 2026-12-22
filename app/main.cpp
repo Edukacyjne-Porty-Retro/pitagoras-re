@@ -1,5 +1,11 @@
-// Qt 6 front end. So far: an empty main window, and the viewer for checking text, maths and
-// pictures against the original (M3):
+// Qt 6 front end: the main window and the student dialog (M5), and the viewer for checking text,
+// maths and pictures against the original (M3):
+//
+//   pitagoras --data <folder>                       the program
+//   pitagoras --data <folder> --screen main|student|zakres --png <file>   one screen, offscreen
+//   pitagoras --data <folder> --screen chooser --topic <name> [--question N] --png <file>
+//   pitagoras --data <folder> --screen exercise --topic <name> [--question N] [--hint] [--pane] --png <file>
+//     (--hint: the hints window after one click on Wskazówka; --pane: the picture pane open)
 //
 //   pitagoras --data <folder> --show <archive>/<member>[#exercise] [--png <file>]
 //   pitagoras --data <folder> --show <archive>/<textbook>.DAT#<topic name or number> [--png <file>]
@@ -7,7 +13,16 @@
 //   pitagoras --data <folder> --show <archive>/<member>#<exercise> --hint [--png <file>]
 // --ops prints the page's drawing operations, laid out with the real fonts, to stdout.
 
+#include "exeresources.hpp"
+#include "exercisewindow.hpp"
+#include "chooserdialog.hpp"
+#include "mainwindow.hpp"
+#include "session.hpp"
+#include "topicswindow.hpp"
+#include "zakresdialog.hpp"
+#include "pagelayout.hpp"
 #include "pagepainter.hpp"
+#include "studentdialog.hpp"
 
 #include "pit/markup.hpp"
 #include "pit/mathlayout.hpp"
@@ -17,14 +32,19 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QLabel>
 #include <QMainWindow>
 #include <QPainter>
 #include <QPixmap>
 #include <QScrollArea>
 #include <QString>
+#include <QTimer>
 
+#include <algorithm>
 #include <cstdio>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -44,83 +64,6 @@ void dumpOps(const std::vector<pit::DrawOp>& ops)
     for (const auto& op : ops) std::printf("%s\n", pit::describe(op).c_str());
 }
 
-std::optional<pit::Rgb> parseColor(const std::string& line)
-{
-    const auto p = line.find("textcolor");
-    if (p == std::string::npos) return std::nullopt;
-    int v[3] = {0, 0, 0}, k = 0;
-    bool any = false;
-    for (std::size_t i = p + 9; i < line.size() && k < 3; ++i) {
-        const char c = line[i];
-        if (c >= '0' && c <= '9') {
-            v[k] = v[k] * 10 + (c - '0');
-            any = true;
-        } else if (c == ',' && any) {
-            ++k;
-            any = false;
-        }
-    }
-    auto byte = [](int x) { return static_cast<std::uint8_t>(qBound(0, x, 255)); };
-    return pit::Rgb{byte(v[0]), byte(v[1]), byte(v[2])};
-}
-
-// Lays out a block of text lines and pictures (docs/render.md); returns the y after it.
-// y += 10, a 1 px rule across the page, y += 10 (render.md#text-pages).
-int pageRule(int y, std::vector<pit::DrawOp>& ops)
-{
-    y += 10;
-    pit::DrawOp op;
-    op.kind = pit::DrawOp::Kind::Polyline;
-    op.points = {0, y, kPageWidth, y};
-    ops.push_back(op);
-    return y + 10;
-}
-
-int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
-                pit::Rgb& color, pit::PictureAdvance advance = pit::PictureAdvance::Window)
-{
-    std::vector<std::string> picture;
-    bool drewPicture = false;
-    const auto flushPicture = [&] {
-        if (picture.empty()) return;
-        drewPicture = picture.size() > 2;
-        y += pit::layout_picture(picture, y, m, &ops, advance);
-        picture.clear();
-    };
-    for (const auto& line : lines) {
-        const pit::Classified c = pit::classify(line);
-        if (c.cls == pit::LineClass::Picture) {
-            picture.push_back(line);
-            continue;
-        }
-        flushPicture();
-        const bool afterPicture = std::exchange(drewPicture, false);
-        switch (c.cls) {
-        case pit::LineClass::Text:
-        case pit::LineClass::CrText:
-            // An empty line right after a drawn picture takes no height (render.md#the-block).
-            if (afterPicture && line.empty()) break;
-            y += pit::layout_text_line(line, kLeft, y, m, color, &ops);
-            break;
-        case pit::LineClass::ExLink:
-        case pit::LineClass::Bitmap:
-        case pit::LineClass::Inside:
-            // Emptied after their action, then drawn as an empty text line (render.md).
-            y += pit::layout_text_line("", kLeft, y, m, color, &ops);
-            break;
-        case pit::LineClass::Color:
-            if (auto rgb = parseColor(line)) color = *rgb;
-            break;
-        case pit::LineClass::Page:
-            y = pageRule(y, ops);
-            break;
-        default:
-            break;  // sounds, links: later milestones
-        }
-    }
-    flushPicture();
-    return y;
-}
 
 QImage paintPage(PageFonts& fonts, const std::vector<pit::DrawOp>& ops, int height)
 {
@@ -165,8 +108,9 @@ QImage renderTopic(const QString& data, const std::string& archive, const std::s
     return paintPage(fonts, ops, y);
 }
 
-// The picture pane of the exercise's first question with pictures, as its client area: the
-// outer window size from layout_pane, less a frame and caption whose sizes are not traced yet.
+// The picture pane of the exercise's first question with pictures, as its client area: the outer
+// window size from layout_pane less the 4-pixel frame on each side (ui.md). The caption, a child
+// window over the client's top, is not drawn.
 QImage renderPane(const QString& data, const std::string& archive, const std::string& member, int number)
 {
     const pit::ExerciseFile f = pit::parse_exf(pit::member_records(data.toStdString(), archive, member));
@@ -178,7 +122,8 @@ QImage renderPane(const QString& data, const std::string& archive, const std::st
         std::vector<pit::DrawOp> ops;
         const pit::PaneSize size = pit::layout_pane(*q.pictures, fonts, &ops);
         dumpOps(ops);
-        QImage img(size.width, size.height, QImage::Format_RGB32);
+        constexpr int kFrame = 4;
+        QImage img(size.width - 2 * kFrame, size.height - 2 * kFrame, QImage::Format_RGB32);
         img.fill(Qt::white);
         QPainter p(&img);
         paintOps(p, fonts, ops);
@@ -206,7 +151,7 @@ QImage renderHint(const QString& data, const std::string& archive, const std::st
         int y = layoutBlock(*q.help, kTop, fonts, ops, color, pit::PictureAdvance::Window);
         // The revealed part of the hints ends with the same rule as a [NX] page break
         // (render.md#text-pages); the whole block is shown here, so it closes the block.
-        if (q.help->empty() || pit::classify(q.help->back()).cls != pit::LineClass::Page) y = pageRule(y, ops);
+        if (q.help->empty() || pit::classify(q.help->back()).cls != pit::LineClass::Page) y = pageRule(y, ops, kPageWidth);
         return paintPage(fonts, ops, y);
     }
     throw pit::FormatError("exercise " + std::to_string(number) + " in " + member + " has no help");
@@ -260,9 +205,125 @@ int main(int argc, char** argv)
     const QCommandLineOption questionOpt(QStringLiteral("question"),
                                          QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
                                          QStringLiteral("number"), QStringLiteral("0"));
-    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt});
+    const QCommandLineOption screenOpt(QStringLiteral("screen"),
+                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise) offscreen; with --png."),
+                                       QStringLiteral("name"));
+    const QCommandLineOption backgroundOpt(QStringLiteral("background"),
+                                           QStringLiteral("Use this *.btm instead of a random one."),
+                                           QStringLiteral("file"));
+    const QCommandLineOption topicOpt(QStringLiteral("topic"), QStringLiteral("The topic for --screen chooser or exercise."),
+                                      QStringLiteral("name"));
+    const QCommandLineOption typeOpt(QStringLiteral("type"),
+                                     QStringLiteral("With --screen exercise: a step typed into the answer field (repeatable)."),
+                                     QStringLiteral("step"));
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
+                    typeOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
+
+    if (!cli.isSet(showOpt)) {
+        QApplication::setOrganizationName(QStringLiteral("pitagoras-re"));
+        try {
+            const ExeResources res(cli.value(dataOpt));
+            Session session(cli.value(dataOpt));
+            MainWindow main(session, res, cli.value(backgroundOpt));
+            if (cli.isSet(screenOpt)) {
+                const QString name = cli.value(screenOpt);
+                QWidget* w = &main;
+                StudentDialog dlg(cli.value(dataOpt), &main);
+                ZakresDialog zakres(session.scope(), res, &main);
+                std::unique_ptr<ChooserDialog> chooser;
+                ExerciseWindow* exercise = nullptr;
+                if (name == QStringLiteral("student")) w = &dlg;
+                else if (name == QStringLiteral("zakres")) w = &zakres;
+                else if (name == QStringLiteral("chooser") || name == QStringLiteral("exercise")) {
+                    // --topic: a topic name of the Zadania tree; --question picks the preview exercise.
+                    const auto& nodes = main.topics()->list()->nodes();
+                    const auto it = std::find_if(nodes.begin(), nodes.end(), [&](const pit::TreeNode& n) {
+                        return text(n.label) == cli.value(topicOpt);
+                    });
+                    if (it == nodes.end()) {
+                        std::fputs("pitagoras: --screen chooser needs --topic with a topic name\n", stderr);
+                        return 2;
+                    }
+                    chooser = std::make_unique<ChooserDialog>(session, text(it->label), it->ids, false, &main);
+                    const int index = cli.isSet(questionOpt) ? cli.value(questionOpt).toInt() - 1 : -1;
+                    if (cli.isSet(questionOpt)) chooser->setPreviewIndex(index);
+                    w = chooser.get();
+                    if (name == QStringLiteral("exercise")) {
+                        // The chooser's first file, its exercise --question (1-based) or a random one.
+                        if (!chooser->chosen()) {
+                            std::fputs("pitagoras: the topic has no exercise files\n", stderr);
+                            return 1;
+                        }
+                        exercise = main.openExercise(text(it->label), *chooser->chosen(), index);
+                        if (!exercise) {
+                            std::fputs("pitagoras: no exercise to show\n", stderr);
+                            return 1;
+                        }
+                        if (cli.isSet(hintOpt)) {
+                            // The hints window after one click on Wskazówka.
+                            exercise->openHints();
+                            exercise->revealHint();
+                        }
+                        if (cli.isSet(paneOpt)) exercise->openPictures();
+                        // --type steps: text typed into the field, or :left :right :up :down :bs :del
+                        // :frac :root :pow :clear :ret, or :click:X,Y in the field.
+                        AnswerEditor* ed = exercise->answerEditor();
+                        for (const QString& step : cli.values(typeOpt)) {
+                            const std::pair<const char*, int> keys[] = {
+                                {":left", Qt::Key_Left}, {":right", Qt::Key_Right}, {":up", Qt::Key_Up},
+                                {":down", Qt::Key_Down}, {":bs", Qt::Key_Backspace}, {":del", Qt::Key_Delete},
+                                {":ret", Qt::Key_Return}};
+                            const std::pair<const char*, int> buttons[] = {
+                                {":frac", 0}, {":root", 1}, {":pow", 2}, {":clear", 11}};
+                            bool done = false;
+                            for (const auto& [kname, key] : keys)
+                                if (step == QLatin1String(kname)) {
+                                    QKeyEvent ev(QEvent::KeyPress, key, Qt::NoModifier);
+                                    QApplication::sendEvent(ed, &ev);
+                                    done = true;
+                                }
+                            for (const auto& [bname, i] : buttons)
+                                if (step == QLatin1String(bname)) {
+                                    ed->keyButton(i)->click();
+                                    done = true;
+                                }
+                            if (!done && step.startsWith(QStringLiteral(":click:"))) {
+                                const QStringList xy = step.mid(7).split(u',');
+                                const QPointF at(xy.value(0).toInt(), xy.value(1).toInt());
+                                QMouseEvent ev(QEvent::MouseButtonPress, at, ed->mapToGlobal(at), Qt::LeftButton,
+                                               Qt::LeftButton, Qt::NoModifier);
+                                QApplication::sendEvent(ed, &ev);
+                                done = true;
+                            }
+                            if (!done)
+                                for (const QChar c : step) {
+                                    QKeyEvent ev(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+                                    QApplication::sendEvent(ed, &ev);
+                                }
+                        }
+                        w = exercise;
+                    }
+                } else if (name != QStringLiteral("main")) {
+                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser or exercise\n", stderr);
+                    return 2;
+                }
+                w->show();
+                QApplication::processEvents();
+                return w->grab().save(cli.value(pngOpt)) ? 0 : 1;
+            }
+            main.show();
+            QTimer::singleShot(0, &main, [&main] {
+                main.chooseStudent();
+                if (main.student().isEmpty()) main.close();
+            });
+            return QApplication::exec();
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "pitagoras: %s\n", e.what());
+            return 1;
+        }
+    }
 
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("Pitagoras 2000"));
@@ -299,10 +360,6 @@ int main(int argc, char** argv)
         auto* scroll = new QScrollArea;
         scroll->setWidget(label);
         window.setCentralWidget(scroll);
-    } else {
-        auto* placeholder = new QLabel(QStringLiteral("Pitagoras 2000 – port w budowie"), &window);
-        placeholder->setAlignment(Qt::AlignCenter);
-        window.setCentralWidget(placeholder);
     }
     window.show();
     return QApplication::exec();

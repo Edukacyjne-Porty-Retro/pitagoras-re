@@ -1,0 +1,255 @@
+#include "topicswindow.hpp"
+
+#include "exeresources.hpp"
+#include "session.hpp"
+#include "widgets.hpp"
+
+#include <QFontMetrics>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScrollBar>
+
+namespace {
+
+// The window: 510 x 568 with a 4-pixel frame; children relative to the client (docs/ui.md).
+constexpr int kFrame = 4;
+constexpr int kRow = 22;
+const QRect kListRect(5, 54, 490, 392);
+const QRect kPanel(2, 448, 495, 66);
+
+// Text drawn with the top of its capitals at y (Arial 13: capitals are 10 pixels high).
+void textAt(QPainter& p, int x, int capTop, const QString& s)
+{
+    p.drawText(x, capTop + 10, s);
+}
+
+} // namespace
+
+// --- TopicList -----------------------------------------------------------------------------------
+
+TopicList::TopicList(const ExeResources& res, QWidget* parent)
+    : QAbstractScrollArea(parent), section_(res.bitmap(QStringLiteral("WTR1"))), topic_(res.bitmap(QStringLiteral("WTR2")))
+{
+    setFrameShape(QFrame::NoFrame);
+    setFont(ui::font(13));
+    setFocusPolicy(Qt::StrongFocus);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    verticalScrollBar()->setSingleStep(1);
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, viewport(), qOverload<>(&QWidget::update));
+    QPalette pal = viewport()->palette();
+    pal.setColor(QPalette::Window, ui::kFace);
+    viewport()->setPalette(pal);
+}
+
+void TopicList::setNodes(std::vector<pit::TreeNode> nodes)
+{
+    nodes_ = std::move(nodes);
+    current_ = 0;
+    verticalScrollBar()->setValue(0);
+    updateScroll();
+    viewport()->update();
+}
+
+void TopicList::setCurrent(int row)
+{
+    if (nodes_.empty()) return;
+    current_ = std::clamp(row, 0, static_cast<int>(nodes_.size()) - 1);
+    const int visible = viewport()->height() / kRow;
+    QScrollBar* sb = verticalScrollBar();
+    if (current_ < sb->value()) sb->setValue(current_);
+    if (current_ >= sb->value() + visible) sb->setValue(current_ - visible + 1);
+    viewport()->update();
+}
+
+void TopicList::updateScroll()
+{
+    const int visible = std::max(1, viewport()->height() / kRow);
+    verticalScrollBar()->setRange(0, std::max(0, static_cast<int>(nodes_.size()) - visible));
+    verticalScrollBar()->setPageStep(visible);
+}
+
+void TopicList::resizeEvent(QResizeEvent* e)
+{
+    QAbstractScrollArea::resizeEvent(e);
+    updateScroll();
+}
+
+int TopicList::rowAt(int y) const
+{
+    const int row = verticalScrollBar()->value() + y / kRow;
+    return row < static_cast<int>(nodes_.size()) ? row : -1;
+}
+
+void TopicList::paintEvent(QPaintEvent*)
+{
+    QPainter p(viewport());
+    p.fillRect(viewport()->rect(), ui::kFace);
+    p.setFont(font());
+    const QFontMetrics fm(font());
+    const int first = verticalScrollBar()->value();
+    for (int row = first; row < static_cast<int>(nodes_.size()); ++row) {
+        const int y = (row - first) * kRow;
+        if (y > viewport()->height()) break;
+        const pit::TreeNode& n = nodes_[static_cast<std::size_t>(row)];
+        // Box characters before the marker: each at 10 + the width of the text before it.
+        p.setPen(Qt::black);
+        for (std::size_t i = 0; i < n.marker; ++i) {
+            const auto c = static_cast<unsigned char>(n.raw[i]);
+            if (c != '|' && c != 0xC3 && c != 0xC0 && c != 0xDA) continue;
+            const int x = 10 + fm.horizontalAdvance(text(n.raw.substr(0, i)));
+            const int top = c == 0xDA ? y + 10 : y;
+            const int bottom = c == 0xC0 ? y + 10 : y + kRow - 1;
+            p.drawLine(x, top, x, bottom);
+            if (c != '|') p.drawLine(x, y + 10, x + 9, y + 10);
+        }
+        if (n.marker == n.raw.size()) continue;
+        // The icon at 13 + a space's width per character before the marker [obs].
+        const int iconX = 13 + fm.horizontalAdvance(QLatin1Char(' ')) * static_cast<int>(n.marker);
+        p.drawImage(iconX, y + 2, n.section ? section_ : topic_);
+        const QString label = text(n.label);
+        const int textX = iconX + 21;
+        textAt(p, textX, y + 6, label);
+        if (row == current_) {
+            p.setPen(Qt::black);
+            p.drawRect(textX - 3, y + 1, fm.horizontalAdvance(label) + 4, 19);
+        }
+    }
+}
+
+void TopicList::mousePressEvent(QMouseEvent* e)
+{
+    const int row = rowAt(e->position().toPoint().y());
+    if (row >= 0) setCurrent(row);
+    setFocus();
+}
+
+void TopicList::mouseDoubleClickEvent(QMouseEvent* e)
+{
+    const int row = rowAt(e->position().toPoint().y());
+    if (row >= 0) {
+        setCurrent(row);
+        emit activated(row);
+    }
+}
+
+void TopicList::keyPressEvent(QKeyEvent* e)
+{
+    const int page = std::max(1, viewport()->height() / kRow);
+    switch (e->key()) {
+    case Qt::Key_Up: setCurrent(current_ - 1); break;
+    case Qt::Key_Down: setCurrent(current_ + 1); break;
+    case Qt::Key_PageUp: setCurrent(current_ - page); break;
+    case Qt::Key_PageDown: setCurrent(current_ + page); break;
+    case Qt::Key_Home: setCurrent(0); break;
+    case Qt::Key_End: setCurrent(static_cast<int>(nodes_.size()) - 1); break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter: emit activated(current_); break;
+    default: QAbstractScrollArea::keyPressEvent(e);
+    }
+}
+
+// --- TopicsWindow --------------------------------------------------------------------------------
+
+TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* parent)
+    : QWidget(parent), session_(session)
+{
+    setFixedSize(510, 568);
+    setFont(ui::font(13));
+    const QPoint c(kFrame, kFrame);  // client origin
+    const char* tabNames[3][2] = {{"ZAD1", "ZAD2"}, {"POD1", "POD2"}, {"TST1", "TST2"}};
+    for (int t = 0; t < 3; ++t) {
+        // The tab bitmaps are 122 x 25 in windows 122 x 24 [obs: the first 24 rows match].
+        tabs_[t] = new ui::BitmapButton(res.bitmap(QString::fromLatin1(tabNames[t][0])).copy(0, 0, 122, 24), {}, this);
+        tabs_[t]->move(c + QPoint(2 + 125 * t, 22));
+        connect(tabs_[t], &QAbstractButton::clicked, this, [this, t] { showTab(t); });
+        lists_[t] = new TopicList(res, this);
+        lists_[t]->setGeometry(kListRect.translated(c));
+        lists_[t]->setVisible(t == 0);
+        connect(lists_[t], &TopicList::activated, this, [this, t](int row) { open(t, row, false); });
+    }
+    auto* examples = new ui::BitmapButton(res.bitmap(QStringLiteral("EXAMPLE1")), res.bitmap(QStringLiteral("EXAMPLE2")),
+                                          this, ui::kBorder);
+    examples->move(c + QPoint(5, 522));
+    connect(examples, &QAbstractButton::clicked, this, [this] { open(tab_, lists_[tab_]->current(), true); });
+    auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
+    help->setGeometry(QRect(c + QPoint(363, 522), QSize(124, 27)));  // the help viewer is M6
+    reload();
+}
+
+void TopicsWindow::reload()
+{
+    lists_[0]->setNodes(pit::parse_tree(session_.bankRecords("MTREE.DAT")));
+    lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
+    // The Testy tab lists the tests (M6).
+}
+
+void TopicsWindow::showTab(int tab)
+{
+    tab_ = tab;
+    for (int t = 0; t < 3; ++t) lists_[t]->setVisible(t == tab);
+    update();
+    lists_[tab]->setFocus();
+}
+
+void TopicsWindow::open(int tab, int row, bool examples)
+{
+    // Only topics of the Zadania tab open the chooser; sections open nothing [obs]. The textbook
+    // and the tests are M6.
+    if (tab != 0) return;
+    const auto& nodes = lists_[0]->nodes();
+    if (row < 0 || row >= static_cast<int>(nodes.size())) return;
+    const pit::TreeNode& n = nodes[static_cast<std::size_t>(row)];
+    if (n.section || n.marker == n.raw.size()) return;
+    emit topicOpened(text(n.label), n.ids, examples);
+}
+
+void TopicsWindow::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    ui::thickFrame(p, rect());
+    p.translate(kFrame, kFrame);
+    p.fillRect(QRect(0, 0, width() - 2 * kFrame, height() - 2 * kFrame), ui::kFace);
+    // The caption: a child over the client's top 19 pixels, blue with a navy and a black line.
+    const int w = width() - 2 * kFrame;
+    p.fillRect(0, 0, w, 17, ui::kCaption);
+    p.setPen(QColor(0, 0, 128));
+    p.drawLine(0, 17, w - 1, 17);
+    p.setPen(Qt::black);
+    p.drawLine(0, 18, w - 1, 18);
+    p.setFont(ui::font(13));
+    textAt(p, 4, 4, QStringLiteral("Tematy"));
+    // The page under the tabs: a black and a white line at the top and left.
+    // The page's top edge: black right of the tabs, white everywhere but under the open tab [obs].
+    p.drawLine(373, 45, 492, 45);
+    p.drawLine(2, 45, 2, 446);
+    p.setPen(ui::kWhite);
+    const int open = 2 + 125 * tab_;
+    if (open + 1 > 3) p.drawLine(3, 46, open, 46);
+    p.drawLine(open + 124, 46, 490, 46);
+    p.drawLine(3, 46, 3, 446);
+    // The progress panel: two bars with red titles (results are M6).
+    p.setPen(ui::kGroove);
+    p.drawLine(3, 447, w - 1, 447);
+    p.setPen(ui::kBorder);
+    p.drawRect(kPanel.adjusted(0, 0, -1, -1));
+    p.setPen(ui::kWhite);
+    p.drawLine(3, 449, 494, 449);
+    p.drawLine(3, 449, 3, 511);
+    p.setPen(ui::kGroove);
+    p.drawLine(3, 512, 495, 512);
+    p.drawLine(495, 449, 495, 512);
+    const struct {
+        const char* title;
+        int x;
+    } bars[] = {{"Rozwiązane", 12}, {"Wynik", 162}};
+    for (const auto& b : bars) {
+        p.setPen(QColor(255, 0, 0));
+        textAt(p, b.x + 1, 462, QString::fromUtf8(b.title));
+        const QRect bar(b.x + 2, 480, 100, 18);
+        ui::sunken(p, bar);
+        p.setPen(Qt::black);
+        p.drawText(bar.translated(1, 0), Qt::AlignCenter, QStringLiteral("0 %"));
+    }
+}

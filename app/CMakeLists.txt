@@ -2,7 +2,27 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
 qt_standard_project_setup()
 
 qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
+    chooserdialog.cpp
+    chooserdialog.hpp
+    exeresources.cpp
+    exeresources.hpp
+    exercisewindow.cpp
+    exercisewindow.hpp
     main.cpp
+    mainwindow.cpp
+    mainwindow.hpp
+    session.cpp
+    session.hpp
+    studentdialog.cpp
+    studentdialog.hpp
+    topicswindow.cpp
+    topicswindow.hpp
+    widgets.cpp
+    widgets.hpp
+    zakresdialog.cpp
+    zakresdialog.hpp
+    pagelayout.cpp
+    pagelayout.hpp
     pagepainter.cpp
     pagepainter.hpp
 )

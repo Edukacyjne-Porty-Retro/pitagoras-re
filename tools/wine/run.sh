@@ -9,6 +9,8 @@
 # --steps file of UI steps run after --wait, one per line (screen coordinates of the 1024x768 display):
 #         click X Y | dclick X Y | move X Y | focus | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
 #         | wnd FILE [HWND] (the window tree, or one window in detail, from winedbg "info wnd")
+#         | tree FILE (every window with class, text, id, style and screen rectangles, from
+#           work/wndtree.exe: i686-w64-mingw32-gcc -O2 -s -o work/wndtree.exe tools/wine/wndtree.c)
 # Prints the visible top-level window titles. Exits non-zero if no window appeared.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
@@ -59,6 +61,7 @@ if [[ -n "$steps" ]]; then
             shot)   import -window root "$rest" ;;
             wnd)    read -r f h <<<"$rest"
                     timeout 60 wine winedbg --command "info wnd${h:+ $h}" >"$f" 2>&1 || true ;;
+            tree)   timeout 60 wine "$(dirname "${BASH_SOURCE[0]}")/../../work/wndtree.exe" >"$rest" 2>/dev/null || true ;;
             *) echo "unknown step: $verb" >&2 ;;
         esac
     done <"$steps"

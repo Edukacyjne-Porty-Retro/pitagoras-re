@@ -169,6 +169,188 @@ def dump_bytes(d, out):
     out.append(f"  bytes {d.hex()}")
 
 
+# --- executables (NE resources) ----------------------------------------------------------------
+
+RT_NAMES = {1: "CURSOR", 2: "BITMAP", 3: "ICON", 4: "MENU", 5: "DIALOG", 6: "STRING", 7: "FONTDIR",
+            8: "FONT", 9: "ACCELERATOR", 10: "RCDATA", 12: "GROUP_CURSOR", 14: "GROUP_ICON",
+            16: "VERSION"}
+
+
+def u8(d, p):
+    if p >= len(d):
+        raise FormatError(f"u8 at {p} beyond end {len(d)}")
+    return d[p]
+
+
+def i16(d, p):
+    if p + 2 > len(d):
+        raise FormatError(f"i16 at {p} beyond end {len(d)}")
+    return struct.unpack_from("<h", d, p)[0]
+
+
+def take(d, p, n):
+    if p + n > len(d):
+        raise FormatError(f"range at {p} beyond end {len(d)}")
+    return d[p:p + n]
+
+
+def cstr(d, p):
+    """A NUL-terminated string at p and the position after its NUL."""
+    end = d.find(b"\0", p)
+    if end < 0:
+        raise FormatError(f"string at {p} not terminated")
+    return d[p:end], end + 1
+
+
+def pname(d, p):
+    return take(d, p + 1, u8(d, p))
+
+
+def parse_ne(d):
+    """(lfanew, resource table offset, align shift, resources); each resource is
+    (type id, type name, name id, name, offset, length, flags)."""
+    lfanew = u32(d, 0x3C)
+    if take(d, lfanew, 2) != b"NE":
+        raise FormatError("not an NE executable")
+    rsrc, resident = u16(d, lfanew + 0x24), u16(d, lfanew + 0x26)
+    table = lfanew + rsrc
+    if rsrc == resident:
+        return lfanew, table, 0, []
+    shift = u16(d, table)
+    if shift > 15:
+        raise FormatError(f"align shift {shift} above 15")
+    p = table + 2
+    res = []
+    while True:
+        t = u16(d, p)
+        if t == 0:
+            break
+        count = u16(d, p + 2)
+        p += 8
+        tname = b"" if t & 0x8000 else pname(d, table + t)
+        for _ in range(count):
+            off, ln, flags, nid = u16(d, p) << shift, u16(d, p + 2) << shift, u16(d, p + 4), u16(d, p + 6)
+            name = b"" if nid & 0x8000 else pname(d, table + nid)
+            res.append((t, tname, nid, name, off, ln, flags))
+            p += 12
+    return lfanew, table, shift, res
+
+
+def menu_items(d, p, depth, level, lines):
+    if depth > 16:
+        raise FormatError("menu nested deeper than 16")
+    while True:
+        flags = u16(d, p)
+        p += 2
+        popup = flags & 0x10
+        if not popup:
+            mid = u16(d, p)
+            p += 2
+        text, p = cstr(d, p)
+        lines.append(f"    item level={level} flags=0x{flags:04x} " + ("popup" if popup else f"id={mid}")
+                     + f" text={esc(text)}")
+        if popup:
+            p = menu_items(d, p, depth + 1, level + 1, lines)
+        if flags & 0x80:
+            return p
+
+
+def name_or_id(d, p):
+    if u8(d, p) == 0xFF:
+        return f"#{u16(d, p + 1)}", p + 3
+    text, p = cstr(d, p)
+    return esc(text), p
+
+
+def decode_dialog(d):
+    style, count = u32(d, 0), u8(d, 4)
+    x, y, cx, cy = i16(d, 5), i16(d, 7), i16(d, 9), i16(d, 11)
+    menu, p = name_or_id(d, 13)
+    cls, p = cstr(d, p)
+    caption, p = cstr(d, p)
+    head = (f"    dialog style=0x{style:08x} x={x} y={y} cx={cx} cy={cy} menu={menu} class={esc(cls)} "
+            f"caption={esc(caption)}")
+    if style & 0x40:
+        pt = u16(d, p)
+        face, p = cstr(d, p + 2)
+        head += f" font={pt},{esc(face)}"
+    controls = []
+    for _ in range(count):
+        ix, iy, icx, icy = i16(d, p), i16(d, p + 2), i16(d, p + 4), i16(d, p + 6)
+        iid, istyle = u16(d, p + 8), u32(d, p + 10)
+        p += 14
+        c = u8(d, p)
+        if c & 0x80:
+            ccls = f"0x{c:02x}"
+            p += 1
+        else:
+            name, p = cstr(d, p)
+            ccls = esc(name)
+        text, p = name_or_id(d, p)
+        n = u8(d, p)
+        extra = take(d, p + 1, n)
+        p += 1 + n
+        controls.append(f"    control x={ix} y={iy} cx={icx} cy={icy} id={iid} style=0x{istyle:08x} "
+                        f"class={ccls} text={text} extra={extra.hex()}")
+    return [head + f" items={count} end={p}"] + controls
+
+
+def decode_strings(d, block):
+    if block == 0:
+        raise FormatError("string block 0")
+    lines, p = [], 0
+    for i in range(16):
+        n = u8(d, p)
+        text = take(d, p + 1, n)
+        if n:
+            lines.append(f"    string id={(block - 1) * 16 + i} text={esc(text)}")
+        p += 1 + n
+    return lines
+
+
+def dump_resource(d, r, out):
+    t, tname, nid, name, off, ln, flags = r
+    tlabel = esc(tname) if not t & 0x8000 else RT_NAMES.get(t & 0x7FFF, f"#{t & 0x7FFF}")
+    nlabel = f"#{nid & 0x7FFF}" if nid & 0x8000 else esc(name)
+    head = f"  res type={tlabel} name={nlabel} offset={off} length={ln} flags=0x{flags:04x}"
+    if off + ln > len(d):
+        out.append(head)
+        out.append(f"    error {esc(f'resource data at {off} length {ln} beyond end {len(d)}'.encode())}")
+        return
+    b = d[off:off + ln]
+    out.append(head + f" fnv={fnv1a64(b)}")
+    kind = t & 0x7FFF if t & 0x8000 else 0
+    try:
+        if kind == 2:
+            out.append(f"    bitmap info={u32(b, 0)} width={i32(b, 4)} height={i32(b, 8)} planes={u16(b, 12)} "
+                       f"bpp={u16(b, 14)} compression={u32(b, 16)} image_size={u32(b, 20)} "
+                       f"clr_used={u32(b, 32)} clr_important={u32(b, 36)}")
+        elif kind == 4:
+            version, hoff = u16(b, 0), u16(b, 2)
+            lines = []
+            end = menu_items(b, 4 + hoff, 0, 0, lines)
+            out.append(f"    menu version={version} header_offset={hoff} end={end}")
+            out.extend(lines)
+        elif kind == 5:
+            out.extend(decode_dialog(b))
+        elif kind == 6 and nid & 0x8000:
+            out.extend(decode_strings(b, nid & 0x7FFF))
+    except FormatError as e:
+        out.append(f"    error {esc(str(e).encode('cp1250', 'replace'))}")
+
+
+def dump_exe(d, out):
+    lfanew = u32(d, 0x3C)
+    sig = take(d, lfanew, 2)
+    out.append(f"  exe lfanew={lfanew} signature={esc(sig)}")
+    if sig != b"NE":
+        return
+    _, table, shift, res = parse_ne(d)
+    out.append(f"  ne resource_table={table} align_shift={shift} resources={len(res)}")
+    for r in res:
+        dump_resource(d, r, out)
+
+
 # --- BMP --------------------------------------------------------------------------------------
 
 def dump_bmp(d, out):
@@ -303,6 +485,8 @@ def kind_of(name: str, d: bytes, in_archive: bool) -> str:
         return "riff"
     if d[:2] == b"BM":
         return "bmp"
+    if d[:2] == b"MZ":
+        return "exe"
     if up.endswith(".EXF"):
         return "exf"
     if in_archive or up in STRINGS_NAMES:
@@ -328,6 +512,8 @@ def dump_file(path, d, in_archive, out):
             dump_riff(d, out)
         elif kind == "bmp":
             dump_bmp(d, out)
+        elif kind == "exe":
+            dump_exe(d, out)
         elif kind == "exf":
             dump_strings(d, out, 4, b":E")
         elif kind == "strings":

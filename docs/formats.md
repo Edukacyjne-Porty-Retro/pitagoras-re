@@ -8,7 +8,8 @@ All integers are little-endian. All text is Windows-1250 (CP1250) unless stated 
 
 Acceptance (milestone M1): both readers produce byte-identical [canonical dumps](#canonical-dump)
 over all 83 files and 902 archive members, with no parse errors, and also agree on 1000 damaged copies
-(`tools/check.sh`).
+(`tools/check.sh`). Since M5 the dump also decodes the EXE's resources ([executables](#executables)),
+and 200 damaged copies of a compact NE file are checked as well.
 
 ## Contents
 
@@ -22,7 +23,9 @@ over all 83 files and 902 archive members, with no parse errors, and also agree 
 | `tlopit*.btm` (6), `GPH.RES` members (2) | [BMP](#bmp), 24 bpp |
 | `BANK.CFG`, `PIT.NAM`, `PIT.CFG`, `PIT.WTS`, `ZK.DAT` | [small files](#small-files) |
 | `Pit.cnt`, `KS.url`, `ns.url` | CRLF text lines |
-| `Pit2000.exe`, `HELP.BIN`, `HLOAD.BIN`, `CTL3D32.DLL`, `PIT-SMB.TTF`, `PIT.HLP` | not parsed in M1; see [Not yet parsed](#not-yet-parsed) |
+| `Pit2000.exe` | [NE executable](#executables): resources |
+| `HELP.BIN`, `HLOAD.BIN`, `CTL3D32.DLL` | PE executables: only the MZ header is read ([executables](#executables)) |
+| `PIT-SMB.TTF`, `PIT.HLP` | not parsed; see [Not yet parsed](#not-yet-parsed) |
 
 ## Archives
 
@@ -62,7 +65,7 @@ records, what is visible **[data]**, meaning **[unconfirmed]** unless marked:
 
 | File | Records |
 |---|---|
-| `LIST.DAT` (per level) | first: archive number (`51` … `85`); then `<key>#<file>`: key is a topic id (`22`) or a test code (`mgra`, `alg`); file is an `.EXF` member |
+| `LIST.DAT` (per level) | first: archive number (`51` … `85`); then `<key>#<file>`: key is a topic id (`22`) or a test code (`mgra`, `alg`); file is an `.EXF` member; the split is at the first `#` **[code 1020:1be7]** |
 | `COUNT.DAT` (per level) | `<topic id> <number>` |
 | `NAME.DAT` (per level) | level name (`klasa 5`) |
 | `MTREE.DAT`, `MPODR.DAT` | topic tree, one node per line, drawn with DOS box characters (bytes `0xDA` ┌, `0xC3` ├, `0xC0` └, ASCII `|`), then `*NAME[ids]` (section) or `%Name[id]` (topic) |
@@ -139,17 +142,65 @@ bytes in the others). **[data]**
 
 | File | Content **[data]** | Meaning |
 |---|---|---|
-| `BANK.CFG` | `pit-p.bnk`, no line end | active exercise bank **[unconfirmed]** |
+| `BANK.CFG` | `pit-p.bnk`, no line end | the current bank, written by *Zakres* ([catalog.md](catalog.md#zakres)) **[code 1010:029a]** |
 | `PIT.NAM` | `Uczeń` + CRLF | default student name: pre-fills "Wybór ucznia" **[obs]** |
 | `PIT.CFG` | 9 bytes `00 01 01 01 00 00 ff 01 01` | eight settings read in a row: six bytes, a 2-byte value at offset 4, two more bytes (reader 1000:30a6, writer 1000:4ac9) **[code]**; what each one is set by is for M5 **[unconfirmed]** |
 | `PIT.WTS` | 1 byte `00` | a probe: the EXE opens it and reads one byte to test that the data folder is readable, and ignores the value (10c8:000a) **[code]**; written at start-up **[obs]** |
-| `ZK.DAT` | 11 bytes `01` | eleven flags read into a dialog (1008:0048) **[code]**; which dialog is for M5 **[unconfirmed]** |
+| `ZK.DAT` | 11 bytes `01` | the *Zakres* dialog: the scope (1 basic, 2 advanced), then ten check boxes, five per scope ([catalog.md](catalog.md#zakres)) **[code 1010:00c5, 1010:029a]** |
+| `PIT.LST` | short strings `E`, `pit-p5.res`, … `E`, `pit-pe.res`, `/E/` | the active levels: `E` + archive per level, written by *Zakres* ([catalog.md](catalog.md#zakres)) **[code 10a0:0441]** |
+
+## Executables
+
+Every file starting with `MZ` is an executable. The 32-bit offset at 0x3c points to the new header,
+whose first two bytes name its format: `NE` for `Pit2000.exe` (Win16), `PE` for `HELP.BIN`,
+`HLOAD.BIN` and `CTL3D32.DLL` **[data]**. Only the NE resources are read. The layout below is the
+published NE format, written down from Microsoft's documentation; nothing here comes from the EXE's
+own code.
+
+**Resource table** (at the new header's offset +0x24, relative to the new header; when it equals the
+resident-name table offset at +0x26 there are no resources):
+
+| Field | Size | Meaning |
+|---|---|---|
+| alignment shift | 2 | offsets and lengths below are in units of 2^shift bytes (8 here: 256 bytes) |
+| type entries | | until a type id of 0 |
+| · type id | 2 | high bit set: integer type (1 cursor, 2 bitmap, 3 icon, 4 menu, 5 dialog, 6 string table, 9 accelerators, 10 raw data, 12 cursor group, 14 icon group, 16 version); else the offset of a name, from the table start |
+| · count | 2 | resources of this type |
+| · reserved | 4 | |
+| · resources | 12 each | offset (2), length (2), flags (2), name id (2: high bit set for an integer, else a name offset), two reserved words |
+| names | | length-prefixed strings, ended by a 0 byte |
+
+`Pit2000.exe` has 173 resources **[data]**: 154 bitmaps (toolbar and button faces, e.g. `ZAD1`/`ZAD2`,
+`FRAC1`/`FRAC2`, `MBT1A`…), 12 dialogs (the print, printer set-up, abort and file dialogs of the
+Borland library, each also in a `BorDlg` variant), one string table (block 2033: print error
+messages), two icons and icon groups, and the menus `PITMENU` and `PITMENU2`. Its own windows (student
+choice, scope, chooser, exercise) are no dialog resources; they are built in code.
+
+**Bitmap:** a BITMAPINFOHEADER, the colour table and the pixels, without a file header.
+
+**Menu:** a version and a header offset (2 bytes each); items from 4 + offset. Each item is flags (2);
+for anything but a popup (flag 0x10) an id (2); a NUL-terminated text. A popup is followed by its
+items. Flag 0x80 marks the last item of a level. Other flags: 0x08 checked, 0x01 greyed.
+
+**Dialog:** style (4), item count (1), x, y, cx, cy (2 each, dialog units); menu, class and caption
+(each a NUL-terminated string, the menu possibly `FF` + a 2-byte ordinal); with style flag 0x40 a point
+size (2) and a face name. Each item: x, y, cx, cy, id (2 each), style (4), class (a byte with the high
+bit set: 0x80 button, 0x81 edit, 0x82 static, 0x83 list box, 0x84 scroll bar, 0x85 combo box; else a
+string), text (a string or `FF` + ordinal), and a count byte with that many extra bytes.
+
+**String table:** block *n* holds the strings of ids 16(*n* − 1) to 16(*n* − 1) + 15, each a length
+byte and the characters.
+
+In the dump an executable prints `exe lfanew= signature=`; an NE file adds
+`ne resource_table= align_shift= resources=`, then one `res type= name= offset= length= flags= fnv=`
+line per resource, decoded as `bitmap …` (header fields), `menu …` plus `item level= flags= id=|popup
+text=`, `dialog …` plus `control …`, or `string id= text=`. A resource whose data lies past the end of
+the file, or that fails to decode, prints `error "<message>"` under its `res` line.
 
 ## Not yet parsed
 
 | File | Plan |
 |---|---|
-| `Pit2000.exe` | NE resources (toolbar and UI bitmaps, cursors, menus, dialogs) are read from the user's EXE in M5 |
 | `HELP.BIN`, `HLOAD.BIN` | Delphi helper programs; behaviour reimplemented in M6, not parsed |
 | `PIT-SMB.TTF` | loaded by Qt/FreeType from the user's folder (M3) |
 | `PIT.HLP` | WinHelp 4, parsed at run time for the help viewer (M6) |
@@ -164,7 +215,7 @@ UTF-8, one item per line:
 - Files in case-insensitive path order. Each starts with
   `file "<path>" size=<n> fnv=<FNV-1a 64> kind=<kind>`, followed by indented detail lines. Archive
   members follow their archive as `"<archive>/<name>"`.
-- The kind is chosen by magic first (archive, `RIFF`, `BM`), then by name: `.EXF` → `exf`; any other
+- The kind is chosen by magic first (archive, `RIFF`, `BM`, `MZ` → `exe`), then by name: `.EXF` → `exf`; any other
   archive member or `PIT.LST` → `strings`; `PIT.NAM`, `PIT.CNT`, `*.URL` → `lines`; `BANK.CFG` → `text`;
   `PIT.CFG`, `PIT.WTS`, `ZK.DAT` → `bytes`; everything else → `opaque` (header line only).
 - Strings are quoted: CP1250 characters as UTF-8; `\` and `"` escaped; bytes below 0x20, 0x7F and the

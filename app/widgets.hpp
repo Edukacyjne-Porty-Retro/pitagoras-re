@@ -1,0 +1,75 @@
+#pragma once
+
+// Drawing pieces shared by the port's windows, with the colours measured on the original's screens
+// (docs/ui.md#window-anatomy). They are what Wine draws for the original; slice 6 (the BWCC look)
+// may replace some of them.
+
+#include <QAbstractButton>
+#include <QColor>
+#include <QFont>
+#include <QImage>
+#include <QRect>
+#include <QWidget>
+
+class QPainter;
+
+namespace ui {
+
+inline const QColor kFace(192, 192, 192);
+inline const QColor kWhite(255, 255, 255);
+inline const QColor kLight(227, 227, 227);
+inline const QColor kButton(245, 245, 245);
+inline const QColor kShadow(166, 166, 166);
+inline const QColor kDark(106, 106, 106);
+inline const QColor kGroove(120, 120, 120);
+inline const QColor kBorder(158, 158, 158);
+inline const QColor kCaption(50, 150, 250);
+inline const QColor kSelection(48, 150, 250);
+
+// Arial at a pixel size, without antialiasing (the original's text is GDI's).
+QFont font(int pixels, bool bold = false);
+
+// The 4-pixel frame of the inner windows (style 54840000), outside to inside:
+// top-left 227, 255, 255, 245; bottom-right 106, 166, 255, 245.
+void thickFrame(QPainter& p, const QRect& outer);
+
+// A sunken line pair: top and left in `dark`, bottom and right white, around r (outside it).
+void sunken(QPainter& p, const QRect& r, const QColor& dark = kGroove);
+
+// An etched rectangle: a 120 rectangle at r and a white one 1 pixel lower right.
+void etched(QPainter& p, const QRect& r);
+
+// A push button as the original's are drawn: 255 and 227 at top-left, 166 and 106 at
+// bottom-right, filled with 245, bold black text.
+class PushButton : public QAbstractButton {
+    Q_OBJECT
+public:
+    PushButton(const QString& text, QWidget* parent);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+};
+
+// A button that shows one bitmap, and another one while it is held down or checked; `border`
+// draws a 1-pixel frame of that colour around the bitmap (the button is then 2 pixels larger).
+class BitmapButton : public QAbstractButton {
+    Q_OBJECT
+public:
+    BitmapButton(QImage up, QImage down, QWidget* parent, QColor border = QColor());
+    void setImages(QImage up, QImage down);
+    void setBorder(const QColor& c);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void changeEvent(QEvent*) override;
+
+private:
+    QImage up_, down_, disabled_;
+    QColor border_;
+};
+
+// A disabled button's bitmap as the exercise window shows it: white and face pixels stay, every
+// other pixel only where x + y is even, face elsewhere [obs].
+QImage dotted(const QImage& img);
+
+} // namespace ui

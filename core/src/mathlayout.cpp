@@ -138,7 +138,8 @@ struct Fonts {
 
 class Layout {
 public:
-    Layout(const FontMetrics& m, Rgb color) : m_(m), color_(color) {}
+    Layout(const FontMetrics& m, Rgb color, MathEditor* editor = nullptr)
+        : m_(m), color_(color), editor_(editor) {}
 
     MathBox box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* ops) const;
 
@@ -225,8 +226,19 @@ private:
         return n;
     }
 
+    void bitmap(std::vector<DrawOp>* ops, int x, int y, std::string name) const
+    {
+        if (!ops) return;
+        DrawOp op;
+        op.kind = DrawOp::Kind::Bitmap;
+        op.text = std::move(name);
+        op.points = {x, y};
+        ops->push_back(std::move(op));
+    }
+
     const FontMetrics& m_;
     Rgb color_;
+    MathEditor* editor_;
 };
 
 MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* ops) const
@@ -396,6 +408,19 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
         // Only drawing turns '|' into a space; measuring advances by the width of '|' itself
         // [code 1078:2ee6, 1078:2efe, 1078:36dd].
         u8 ch = c == '|' && ops ? ' ' : c;
+        const bool slot = c == '|' && ops;
+        if (editor_ && ops) {  // the answer field's letters [code 1078:2fd6-3043]
+            switch (ch) {
+            case 'A': ch = 'a'; break;
+            case 'B': ch = 'b'; break;
+            case 'C': ch = 'c'; break;
+            case 'D': ch = 'd'; break;
+            case 'X': ch = 'x'; break;
+            case 'Y': ch = 'y'; break;
+            case 'Z': ch = 'z'; break;
+            default: break;
+            }
+        }
         sym_raise = 0;
         if (symbol_code(ch)) {
             font = FontId::Symbol;
@@ -428,10 +453,15 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
             line(ops, {x + 3, yr, x + 3, yr + 18});
         } else if ((ch == 0xb7 || ch == '*') && n == '|') {
             rect(ops, x, yr + 7, x + 2, yr + 9);
+        } else if (editor_ && ops && (ch == 'T' || ch == 'N')) {
+            bitmap(ops, x, yr, ch == 'T' ? "YES_B" : "NO_B");
+            x += 35;
         } else {
             if (ch == 0x96) ch = '|';
             text(ops, font, x, yr - sym_raise, std::string(1, static_cast<char>(ch)));
         }
+        if (editor_ && ops && (ch != ' ' || slot))
+            editor_->stops.push_back({x + 3, yr + m_.height(font) - 2});
         x += m_.width(font, ch);
         ++i;
     }
@@ -460,7 +490,7 @@ int FixedMetrics::width(FontId f, unsigned char) const
     return 6;
 }
 
-std::string math_prepare(const std::string& segment)
+std::string math_prepare(const std::string& segment, bool with_table)
 {
     std::string s = segment;
     // 1. spaces inside \text{...}
@@ -479,7 +509,8 @@ std::string math_prepare(const std::string& segment)
     erase_all(s, ' ');
     erase_all(s, '|');
     // 5. substitution table
-    for (const Sub& e : table()) replace_all(s, e.name, e.with);
+    if (with_table)
+        for (const Sub& e : table()) replace_all(s, e.name, e.with);
     // 6. bar before '\' and '}' after some characters
     for (std::size_t i = 1; i < s.size(); ++i)
         if ((s[i] == '\\' || s[i] == '}') && spaced_before(at(s, i - 1))) s.insert(i, 1, '|');
@@ -502,11 +533,12 @@ std::string math_prepare(const std::string& segment)
 }
 
 MathBox layout_math(const std::string& segment, int x, int y, const FontMetrics& m, Rgb color,
-                    std::vector<DrawOp>* ops, bool small_scripts)
+                    std::vector<DrawOp>* ops, bool small_scripts, MathEditor* editor)
 {
     const std::string s = math_prepare(segment);
     const FontId script = small_scripts ? FontId::Small : FontId::Base;
-    MathBox b = Layout(m, color).box(s, {FontId::Base, script}, x, y, ops);
+    if (editor && ops) editor->stops.clear();
+    MathBox b = Layout(m, color, editor).box(s, {FontId::Base, script}, x, y, ops);
     if (s.find("\\\x91") != std::string::npos) {
         b.height += 25;
         b.up += 25;
@@ -616,9 +648,15 @@ std::string describe(const DrawOp& op)
         out = op.points.empty() ? "clip none" : "clip ";
         for (const int v : op.points) num(v);
         break;
+    case DrawOp::Kind::Bitmap:
+        out = "bitmap ";
+        for (const int v : op.points) num(v);
+        out += " " + op.text;
+        break;
     }
     if (op.dotted) out.replace(0, 4, "dots");
     if (op.kind != DrawOp::Kind::Clip && op.kind != DrawOp::Kind::Text &&
+        op.kind != DrawOp::Kind::Bitmap &&
         !(op.color == Rgb{})) {
         out += " #" + std::to_string(op.color.r) + "," + std::to_string(op.color.g) + "," +
                std::to_string(op.color.b);

@@ -58,6 +58,7 @@ HintPaging hint_paging(const std::vector<std::string>& help_lines)
         }
     if (paging.first_free && n > 0)
         start = page_end(0) + 1;
+    paging.shown.push_back(start);
     while (start < n) {
         const std::size_t end = page_end(start);
         int cost = 0;
@@ -66,7 +67,9 @@ HintPaging hint_paging(const std::vector<std::string>& help_lines)
                 cost = (cost + lose_amount(help[i])) & 0xFF;
         paging.costs.push_back(cost);
         start = end + 1;
+        paging.shown.push_back(start);
     }
+    paging.lines = std::move(help);
     return paging;
 }
 

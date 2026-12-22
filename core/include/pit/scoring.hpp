@@ -70,6 +70,11 @@ private:
 struct HintPaging {
     bool first_free = false;
     std::vector<int> costs;
+    // The help lines the window pages: the block less a first line with [NX].
+    std::vector<std::string> lines;
+    // How many of those lines are shown once the free page (if any) and then each paid page are
+    // revealed: shown[0] for the free page (0 without \firstfree), shown[k] after k clicks.
+    std::vector<std::size_t> shown;
 };
 HintPaging hint_paging(const std::vector<std::string>& help);
 

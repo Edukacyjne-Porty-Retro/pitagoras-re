@@ -55,9 +55,15 @@ if [[ -f "$PIT_DATA/Pit2000.exe" ]]; then
         fail "see work/selftest-cpp.txt"
     fi
 
+    step "catalog: C++ = Python reference"
+    python3 -I tools/pitmarkup.py catalog "$PIT_DATA" >work/catalog-py.txt \
+        && build/cli/pit-tool catalog "$PIT_DATA" >work/catalog-cpp.txt \
+        && cmp -s work/catalog-py.txt work/catalog-cpp.txt \
+        && ok "$(grep -c '^      exercises=' work/catalog-cpp.txt) topics" || fail "diff work/catalog-py.txt work/catalog-cpp.txt"
+
     step "damaged input: readers agree"
     python3 -I tools/difftest.py "$PIT_DATA" build/cli/pit-tool 1000 >work/check-difftest.log 2>&1 \
-        && ok "$(grep -E 'damaged' work/check-difftest.log | sed 's/, 0 differences//' | paste -sd'+' | sed 's/+/ + /')" \
+        && ok "$(grep -E 'damaged' work/check-difftest.log | sed 's/, 0 differences//' | paste -sd'+' | sed 's/+/ + /g')" \
         || fail "see work/check-difftest.log"
 else
     echo "format conformance: skipped (no Pit2000.exe in PIT_DATA=$PIT_DATA)"

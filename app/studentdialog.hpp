@@ -1,0 +1,26 @@
+#pragma once
+
+// "Wybór ucznia" (docs/ui.md#the-first-screen): choose a student from the list or type a new name.
+// The list is the port's own (QSettings in the user's application data, never the data folder);
+// the edit field starts with the name in PIT.NAM.
+
+#include <QDialog>
+
+class QLineEdit;
+class QListWidget;
+
+class StudentDialog : public QDialog {
+    Q_OBJECT
+public:
+    StudentDialog(const QString& folder, QWidget* parent);
+    QString student() const { return student_; }
+
+private:
+    void accept() override;
+    void removeSelected();
+    void save() const;
+
+    QLineEdit* edit_ = nullptr;
+    QListWidget* list_ = nullptr;
+    QString student_;
+};

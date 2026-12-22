@@ -1,0 +1,81 @@
+#include "pagelayout.hpp"
+
+#include <QtGlobal>
+
+#include <utility>
+
+std::optional<pit::Rgb> parseColor(const std::string& line)
+{
+    const auto p = line.find("textcolor");
+    if (p == std::string::npos) return std::nullopt;
+    int v[3] = {0, 0, 0}, k = 0;
+    bool any = false;
+    for (std::size_t i = p + 9; i < line.size() && k < 3; ++i) {
+        const char c = line[i];
+        if (c >= '0' && c <= '9') {
+            v[k] = v[k] * 10 + (c - '0');
+            any = true;
+        } else if (c == ',' && any) {
+            ++k;
+            any = false;
+        }
+    }
+    auto byte = [](int x) { return static_cast<std::uint8_t>(qBound(0, x, 255)); };
+    return pit::Rgb{byte(v[0]), byte(v[1]), byte(v[2])};
+}
+
+int pageRule(int y, std::vector<pit::DrawOp>& ops, int width)
+{
+    y += 10;
+    pit::DrawOp op;
+    op.kind = pit::DrawOp::Kind::Polyline;
+    op.points = {0, y, width, y};
+    ops.push_back(op);
+    return y + 10;
+}
+
+int layoutBlock(const pit::Lines& lines, int y, const pit::FontMetrics& m, std::vector<pit::DrawOp>& ops,
+                pit::Rgb& color, pit::PictureAdvance advance, int left, int width)
+{
+    std::vector<std::string> picture;
+    bool drewPicture = false;
+    const auto flushPicture = [&] {
+        if (picture.empty()) return;
+        drewPicture = picture.size() > 2;
+        y += pit::layout_picture(picture, y, m, &ops, advance);
+        picture.clear();
+    };
+    for (const auto& line : lines) {
+        const pit::Classified c = pit::classify(line);
+        if (c.cls == pit::LineClass::Picture) {
+            picture.push_back(line);
+            continue;
+        }
+        flushPicture();
+        const bool afterPicture = std::exchange(drewPicture, false);
+        switch (c.cls) {
+        case pit::LineClass::Text:
+        case pit::LineClass::CrText:
+            // An empty line right after a drawn picture takes no height (render.md#the-block).
+            if (afterPicture && line.empty()) break;
+            y += pit::layout_text_line(line, left, y, m, color, &ops);
+            break;
+        case pit::LineClass::ExLink:
+        case pit::LineClass::Bitmap:
+        case pit::LineClass::Inside:
+            // Emptied after their action, then drawn as an empty text line (render.md).
+            y += pit::layout_text_line("", left, y, m, color, &ops);
+            break;
+        case pit::LineClass::Color:
+            if (auto rgb = parseColor(line)) color = *rgb;
+            break;
+        case pit::LineClass::Page:
+            y = pageRule(y, ops, width);
+            break;
+        default:
+            break;  // sounds, links: later milestones
+        }
+    }
+    flushPicture();
+    return y;
+}

@@ -5,6 +5,7 @@ print identical dumps (tools/check.sh).
 
     python3 -I tools/pitmarkup.py dump <folder>       # parse trees of every markup file
     python3 -I tools/pitmarkup.py selftest <folder>   # unknown commands and unresolved references
+    python3 -I tools/pitmarkup.py catalog <folder>    # topic trees, levels, the chooser's files (docs/catalog.md)
 
 Lines stay raw CP1250 bytes; the dump quotes them like tools/pitfmt.py.
 """
@@ -161,6 +162,21 @@ def help_window_fixup(lines):
     return lines
 
 
+def punctuation_spaces(lines):
+    """A space after , - . : ; followed by anything but a space (exercise and question text)."""
+    out = []
+    for s in lines:
+        s = bytearray(s)
+        i = 0
+        while i + 1 < len(s):
+            if s[i] in b",-.:;" and s[i + 1] != 0x20:
+                s.insert(i + 1, 0x20)
+                del s[255:]
+            i += 1
+        out.append(bytes(s))
+    return out
+
+
 def parse_exercise(items):
     L = Lines(items)
     ex = {"globalexit": False, "disabled": False, "title": None, "text": None, "questions": []}
@@ -172,7 +188,7 @@ def parse_exercise(items):
     i = L.find(b"\\begin text", len(L.items))
     if i:
         L.blank(i)
-        ex["text"] = L.block(i, b"\\end text")
+        ex["text"] = punctuation_spaces(L.block(i, b"\\end text"))
     i = L.find(b"[TL]", len(L.items))
     if i:
         ex["title"] = L.get(i)[7:][:70]
@@ -212,6 +228,8 @@ def parse_exercise(items):
             if i:
                 L.blank(i)
                 q[field] = L.block(i, end)
+        if q["text"] is not None:
+            q["text"] = punctuation_spaces(q["text"])
         if q["help"] is not None:
             q["help"] = help_window_fixup(q["help"] + [PAD])
         ex["questions"].append(q)
@@ -395,12 +413,134 @@ def dump(root):
     return "\n".join(out) + "\n"
 
 
+# --- catalog (docs/catalog.md); the C++ twin is core/src/catalog.cpp ---------------------------
+
+def parse_tree(records):
+    nodes = []
+    for r in records:
+        if r == b"/E/":
+            break
+        stars = [i for i in (r.find(b"*"), r.find(b"%")) if i >= 0]
+        node = {"raw": r, "marker": len(r), "section": False, "label": b"", "ids": b""}
+        if stars:
+            m = min(stars)
+            node["marker"] = m
+            node["section"] = r[m:m + 1] == b"*"
+            op = r.find(b"[", m)
+            node["label"] = r[m + 1:] if op < 0 else r[m + 1:op]
+            if op >= 0:
+                cl = r.find(b"]", op)
+                node["ids"] = r[op + 1:] if cl < 0 else r[op + 1:cl]
+        nodes.append(node)
+    return nodes
+
+
+def scope_bank(scope):
+    return b"pit-l.bnk" if scope == 2 else b"pit-p.bnk"
+
+
+def scope_levels(scope, checked, mod):
+    first = 5 if scope == 2 else 0
+    return [mod[first + k] for k in range(5)
+            if checked[first + k] and first + k < len(mod) and mod[first + k] != b"/E/"]
+
+
+class DataFolder:
+    def __init__(self, root):
+        self.root = root
+        self.files = pitfmt.list_folder(root)
+        self.archives = {}
+
+    def open(self, archive):
+        key = archive.upper()
+        if key in self.archives:
+            return self.archives[key]
+        members = {}
+        self.archives[key] = members
+        for f in self.files:
+            if f.encode("utf-8", "surrogateescape").upper() != key:
+                continue
+            try:
+                with open(os.path.join(self.root, f), "rb") as fh:
+                    d = fh.read()
+                for name, off, size in pitfmt.parse_archive(d)[3]:
+                    start = off + pitfmt.ARCHIVE_BASE
+                    members.setdefault(name.upper(), d[start:start + size])
+            except (OSError, pitfmt.FormatError):
+                members.clear()
+            break
+        return members
+
+    def records(self, archive, name):
+        data = self.open(archive).get(name.upper())
+        if data is None:
+            return []
+        try:
+            return pitfmt.parse_strings(data, 4 if name.upper().endswith(b".EXF") else 0)
+        except pitfmt.FormatError:
+            return []
+
+
+def chooser_entries(folder, levels, ids, examples):
+    out = []
+    keys = ids.split(b",")
+    for level in levels:
+        lst = folder.records(level, b"list.dat")
+        name = folder.records(level, b"name.dat")
+        level_name = name[0] if name else b""
+        for r in lst[1:]:
+            if r == b"/E/":
+                break
+            h = r.find(b"#")
+            key = r if h < 0 else r[:h]
+            member = b"" if h < 0 else r[h + 1:]
+            for k in keys:
+                if not k or k not in key:
+                    continue
+                recs = folder.records(level, member)
+                if not recs:
+                    continue
+                if (b"\\ex" in recs[0][:20]) == examples:
+                    out.append((level, member, level_name))
+    return out
+
+
+def catalog(root):
+    folder = DataFolder(root)
+    out = ["pitagoras-catalog 1"]
+    mod = folder.records(b"CONTROL.DAT", b"MOD.DAT")
+    for scope in (1, 2):
+        bank = scope_bank(scope)
+        levels = scope_levels(scope, [True] * 10, mod)
+        out.append(f"scope {scope} bank={q(bank)}")
+        for lv in levels:
+            name = folder.records(lv, b"name.dat")
+            out.append(f"  level {q(lv)} name={q(name[0] if name else b'')}")
+        for tree in (b"MTREE.DAT", b"MPODR.DAT"):
+            nodes = parse_tree(folder.records(bank, tree))
+            out.append(f"  tree {tree.decode()} nodes={len(nodes)}")
+            for i, n in enumerate(nodes):
+                out.append(f"    node {i} marker={n['marker']} section={1 if n['section'] else 0} "
+                           f"label={q(n['label'])} ids={q(n['ids'])}")
+                if tree != b"MTREE.DAT" or n["marker"] == len(n["raw"]) or n["section"]:
+                    continue
+                for ex in (False, True):
+                    entries = chooser_entries(folder, levels, n["ids"], ex)
+                    out.append(f"      {'examples' if ex else 'exercises'}={len(entries)}")
+                    for a, m, lv in entries:
+                        out.append(f"        {q(a)} {q(m)} {q(lv)}")
+    return "\n".join(out) + "\n"
+
+
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in ("dump", "selftest"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("dump", "selftest", "catalog"):
         print(__doc__, file=sys.stderr)
         return 2
     if sys.argv[1] == "dump":
         sys.stdout.buffer.write(dump(sys.argv[2]).encode("utf-8"))
+        return 0
+    if sys.argv[1] == "catalog":
+        sys.stdout.buffer.write(catalog(sys.argv[2]).encode("utf-8"))
         return 0
     return selftest(sys.argv[2])
 

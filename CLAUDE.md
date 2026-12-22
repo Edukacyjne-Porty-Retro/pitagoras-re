@@ -14,6 +14,8 @@ Read first:
 - [docs/markup.md](docs/markup.md): how the exercises, textbook and glossary are read.
 - [docs/render.md](docs/render.md): text page and maths layout.
 - [docs/answers.md](docs/answers.md): the expression evaluator and answer checking.
+- [docs/ui.md](docs/ui.md): screens and windows of the original, with their geometry.
+- [docs/catalog.md](docs/catalog.md): topic trees, the scope (Zakres) and the chooser's lists.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -117,6 +119,40 @@ Core only, without Qt:
 cmake -S . -B build-core -DPIT_BUILD_APP=OFF && cmake --build build-core
 ```
 
+The main window or the student dialog drawn by the port, for comparing with a screenshot of the
+original (`--background` picks the `*.btm` instead of a random one):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen main --background tlopit2.btm --png work/main.png
+```
+
+Topics, levels and chooser lists of both scopes (compared with the Python twin by `check.sh`):
+
+```bash
+build/cli/pit-tool catalog "Pitagoras 2000" > work/catalog-cpp.txt
+```
+
+The Zakres dialog, or a topic's chooser (`--question N` fixes the preview's exercise):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen chooser --topic Symetria --question 2 --png work/chooser.png
+```
+
+Type keys into the answer field's formula editor and print the text, cursor and stop after each step
+(`:left :right :up :down :bs :del :frac :root :clear :click:X,Y`):
+
+```bash
+build/cli/pit-tool type 12+3 :left :left :bs
+```
+
+The exercise window of a topic (`--question N` fixes the exercise; `--hint` opens the hints after one
+click on Wskazówka, `--pane` the picture pane; `--type STEP`, repeatable, types into the answer field
+with the same steps plus `:pow` and `:ret`):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen exercise --topic Symetria --question 2 --type 12+3 --png work/exercise.png
+```
+
 Run the app headless:
 
 ```bash
@@ -137,12 +173,19 @@ tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
 ```
 
 `--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `move X Y`, `focus`, `key K`, `type T`,
-`sleep N`, `shot FILE`, `wnd FILE` for the window tree). `tools/wine/steps/textbook.steps` opens the first
+`sleep N`, `shot FILE`, `tree FILE` for every window with its rectangles; `wnd FILE` for winedbg's bare tree). `tools/wine/steps/textbook.steps` opens the first
 textbook topic, `tools/wine/steps/exercise.steps` an exercise, `tools/wine/steps/pane.steps` an
 exercise's picture pane, `tools/wine/steps/answer.steps` two wrong answers (`move X Y` parks the pointer; keys go to the window under it, or to the one
 pinned with `focus`). The image patches Wine's 16-bit USER (`tools/wine/patches/`) so that choosing a
 student no longer crashes and windows shown with `SetWindowPos` keep their size (`docs/re-notes.md`). Set `PIT_FONTS` to a folder with your own Arial for faithful text widths;
 `PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix.
+
+`tree` needs `work/wndtree.exe`, built once with the host's MinGW; `tools/wndtree.py` prints a recorded
+tree with rectangles relative to each parent (`docs/ui.md`):
+
+```bash
+i686-w64-mingw32-gcc -O2 -s -o work/wndtree.exe tools/wine/wndtree.c
+```
 
 With a trace (filter it with `rg`, never read it whole):
 

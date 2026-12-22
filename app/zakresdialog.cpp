@@ -1,0 +1,91 @@
+#include "zakresdialog.hpp"
+
+#include "exeresources.hpp"
+#include "widgets.hpp"
+
+#include <QPainter>
+
+namespace {
+
+// Client 364 x 318 and the recorded places (docs/ui.md#zakres); text places measured on the
+// original's screen.
+constexpr int kWidth = 364, kHeight = 318;
+
+// The class names beside the boxes, per scope: the new school system and the old one
+// (strings in the EXE's data segment, 1130:06c8 to 1130:089f).
+const char* const kNames[2][2][5] = {
+    {{"Klasa V", "Klasa VI", "Gimnazjum klasa I", "Gimnazjum klasa II", "Powtórka i testy"},
+     {"Klasa V", "Klasa VI", "Klasa VII", "Klasa VIII", "Egzamin do liceum"}},
+    {{"Gimnazjum klasa III", "Liceum klasa I", "Liceum klasa II", "Liceum klasa III",
+      "Matura i egzamin wstępny na studia"},
+     {"Liceum klasa I", "Liceum klasa II", "Liceum klasa III", "Liceum klasa IV", ""}},
+};
+
+// Text drawn with the top of its capitals at y (Arial 13: capitals are 10 pixels high).
+void textAt(QPainter& p, int x, int capTop, const QString& s)
+{
+    p.drawText(x, capTop + 10, s);
+}
+
+} // namespace
+
+ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWidget* parent)
+    : QDialog(parent), res_(res), scope_(scope)
+{
+    setWindowTitle(QStringLiteral("Zakres"));
+    setFixedSize(kWidth, kHeight);
+    setFont(ui::font(13));
+
+    picture_ = new ui::BitmapButton(res.bitmap(QStringLiteral("ZKR1")), {}, this);
+    picture_->move(80, 10);
+    connect(picture_, &QAbstractButton::clicked, this, [this] {
+        scope_.scope = scope_.scope == 2 ? 1 : 2;
+        refresh();
+    });
+    for (int k = 0; k < 5; ++k) {
+        boxes_[k] = new ui::BitmapButton(res.bitmap(QStringLiteral("D1301")), {}, this);
+        boxes_[k]->move(38, 100 + 30 * k);
+        connect(boxes_[k], &QAbstractButton::clicked, this, [this, k] {
+            const int i = (scope_.scope == 2 ? 5 : 0) + k;
+            scope_.checked[static_cast<std::size_t>(i)] = !scope_.checked[static_cast<std::size_t>(i)];
+            refresh();
+        });
+    }
+    auto* ok = new ui::PushButton(QStringLiteral("OK"), this);
+    ok->setGeometry(140, 286, 90, 26);
+    connect(ok, &QAbstractButton::clicked, this, &QDialog::accept);
+    auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
+    help->setGeometry(245, 286, 90, 26);  // the help viewer is M6
+    refresh();
+}
+
+void ZakresDialog::refresh()
+{
+    // ZKR1 shows the basic scope chosen, ZKR2 the advanced one; D3301 is a ticked box, D1301 an
+    // empty one [obs: D3301 matches the original's ticked boxes].
+    picture_->setImages(res_.bitmap(scope_.scope == 2 ? QStringLiteral("ZKR2") : QStringLiteral("ZKR1")), {});
+    const int first = scope_.scope == 2 ? 5 : 0;
+    for (int k = 0; k < 5; ++k)
+        boxes_[k]->setImages(res_.bitmap(scope_.checked[static_cast<std::size_t>(first + k)] ? QStringLiteral("D3301")
+                                                                                            : QStringLiteral("D1301")),
+                             {});
+    update();
+}
+
+void ZakresDialog::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    p.fillRect(rect(), ui::kFace);
+    ui::etched(p, QRect(9, 59, 344, 206));
+    p.setPen(Qt::black);
+    p.drawLine(65, 93, 299, 93);
+    p.setFont(ui::font(13, true));
+    textAt(p, 66, 78, QStringLiteral("Nowy system"));
+    textAt(p, 227, 78, QStringLiteral("Stary system"));
+    p.setFont(ui::font(13));
+    const int s = scope_.scope == 2 ? 1 : 0;
+    for (int k = 0; k < 5; ++k) {
+        textAt(p, 65, 105 + 30 * k, QString::fromUtf8(kNames[s][0][k]));
+        textAt(p, 205, 105 + 30 * k, QString::fromUtf8(kNames[s][1][k]));
+    }
+}

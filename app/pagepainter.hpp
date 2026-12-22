@@ -6,10 +6,12 @@
 #include "pit/mathlayout.hpp"
 
 #include <QFont>
+#include <QImage>
 #include <QFontMetrics>
 #include <QString>
 
 #include <array>
+#include <functional>
 #include <vector>
 
 class QPainter;
@@ -38,4 +40,6 @@ private:
     bool symbolLoaded_ = false;
 };
 
-void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp>& ops);
+// bitmaps: draws Bitmap operations (the answer field's yes/no pictures); none skips them.
+void paintOps(QPainter& p, const PageFonts& fonts, const std::vector<pit::DrawOp>& ops,
+              const std::function<QImage(const QString&)>& bitmaps = {});
