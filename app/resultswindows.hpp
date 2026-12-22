@@ -5,6 +5,7 @@
 // (work/m6w trees); drawing rules from 1090:06e0, 1090:1bbc, 1090:43db, 1090:3806 and 1090:4a78.
 
 #include "pit/results.hpp"
+#include "pit/tests.hpp"
 
 #include <QDialog>
 
@@ -82,4 +83,34 @@ private:
 
     StudentStore& store_;
     int start_ = 1;  // 1-based first point shown
+};
+
+// The end of a test (1030:b72a): the student, the score and the time it took.
+class TestResultDialog : public QDialog {
+    Q_OBJECT
+public:
+    TestResultDialog(const QString& student, int percent, const QString& duration, QWidget* parent);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    QString student_, duration_;
+    int percent_;
+};
+
+// Wyniki → Wyniki testów (1090:229b, 1090:2937): per section of the Testy tab, the share of its tests
+// done, the mean and the best score.
+class TestsDialog : public QDialog {
+    Q_OBJECT
+public:
+    TestsDialog(const std::vector<pit::TestRow>& rows, QWidget* parent);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+
+private:
+    std::vector<QString> names_;
+    std::vector<pit::TestFigures> figures_;
+    int height_ = 0;  // the window's height
 };

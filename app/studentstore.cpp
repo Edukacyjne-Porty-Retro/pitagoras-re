@@ -125,10 +125,17 @@ QString StudentStore::resultsPath() const
     return folder_ + QLatin1Char('/') + stem_ + str(ext.empty() ? pit::Line(".DT1") : ext.front());
 }
 
+QString StudentStore::testsPath() const
+{
+    return folder_ + QLatin1Char('/') + stem_ + QStringLiteral(".tst");
+}
+
 void StudentStore::load()
 {
     const pit::Bytes d = readAll(resultsPath());
     results_ = d.empty() ? pit::StudentResults{} : pit::parse_results_partial(pit::ByteView(d.data(), d.size()));
+    const pit::Bytes t = readAll(testsPath());
+    tests_ = t.empty() ? std::vector<pit::TestItem>{} : pit::parse_tests_partial(pit::ByteView(t.data(), t.size()));
     before_ = totals(wholeGroup());
     if (changed)
         changed();
@@ -138,6 +145,8 @@ void StudentStore::save()
 {
     if (!active())
         return;
+    if (!tests_.empty() || QFile::exists(testsPath()))
+        writeAll(testsPath(), pit::write_tests(tests_));
     // The original writes nothing when the student has no records (obs: work/m6w).
     if (results_.records.empty() && results_.progress.empty() && !QFile::exists(resultsPath()))
         return;
@@ -235,4 +244,24 @@ void StudentStore::addProgressToday()
     pit::add_progress(results_.progress,
                       {static_cast<std::uint8_t>(totals(wholeGroup()).progress), static_cast<std::uint8_t>(d.day()),
                        static_cast<std::uint8_t>(d.month()), static_cast<std::uint16_t>(d.year())});
+}
+
+std::vector<pit::TestRow> StudentStore::testRows(const std::function<int(const pit::Line&, const pit::Line&)>& exercises)
+{
+    return pit::test_rows(session_.data(), session_.levels(), session_.bankRecords("MTREE.DAT"),
+                          session_.bankRecords("TESTS.DAT"), tests_, exercises);
+}
+
+void StudentStore::testStarted(const pit::Line& code, int number)
+{
+    pit::test_started(tests_, code, number);
+    save();
+}
+
+void StudentStore::testEnded(const pit::Line& code, int number, int percent, int seconds)
+{
+    pit::test_ended(tests_, code, number, percent, seconds);
+    save();
+    if (changed)
+        changed();
 }

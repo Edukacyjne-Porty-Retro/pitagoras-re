@@ -41,6 +41,7 @@ constexpr int kCmdSession = 303;   // Wyniki → Bieżąca sesja
 constexpr int kCmdOverall = 304;   // Wyniki → Wyniki ogólne
 constexpr int kCmdStudent = 310;
 constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
+constexpr int kCmdTests = 912;     // Wyniki → Wyniki testów (also the toolbar's Testy)
 constexpr int kCmdBackground = 525;
 
 // The client area: the button face, with a white line along its top and left edges [obs].
@@ -128,7 +129,12 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     topics_->move(5, 10);
     connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
     topics_->totals = [this](const pit::Line& group) { return store_->totals(group); };
-    store_->changed = [this] { topics_->update(); };
+    connect(topics_, &TopicsWindow::testOpened, this, &MainWindow::openTest);
+    store_->changed = [this] {
+        refreshTests();
+        topics_->update();
+    };
+    refreshTests();
     buildMenu(res);
     buildToolbar(res);
     move(25, 25);
@@ -208,6 +214,9 @@ void MainWindow::command(int id)
     else if (id == kCmdSession) {
         SessionDialog dlg(session_, *store_, this);
         dlg.exec();
+    } else if (id == kCmdTests) {
+        TestsDialog dlg(testRows(), this);
+        dlg.exec();
     } else if (id == kCmdOverall) {
         OverallDialog dlg(session_, *store_, this);
         dlg.exec();
@@ -269,6 +278,7 @@ void MainWindow::openZakres()
     session_.setScope(dlg.scope());
     store_->scopeChanged();
     topics_->reload();
+    refreshTests();
 }
 
 void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examples)
@@ -311,5 +321,53 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
     // At 335,115 on the screen while the main window is at 25,25 [obs].
     w->move(pos() + QPoint(310, 90));
     w->show();
+    return w;
+}
+
+int MainWindow::exerciseCount(const pit::Line& archive, const pit::Line& member)
+{
+    const auto key = std::make_pair(archive, member);
+    const auto it = exerciseCounts_.find(key);
+    if (it != exerciseCounts_.end()) return it->second;
+    int n = 0;
+    try {
+        n = countExercises(pit::parse_exf(session_.data().records(archive, member)));
+    } catch (const pit::FormatError&) {
+    }
+    exerciseCounts_[key] = n;
+    return n;
+}
+
+std::vector<pit::TestRow> MainWindow::testRows()
+{
+    return store_->testRows([this](const pit::Line& a, const pit::Line& m) { return exerciseCount(a, m); });
+}
+
+void MainWindow::refreshTests()
+{
+    if (topics_) topics_->setTests(testRows());
+}
+
+ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& section)
+{
+    std::optional<pit::Exercise> ex;
+    try {
+        ex = pickExercise(pit::parse_exf(session_.data().records(row.archive, row.member)), row.number - 1);
+    } catch (const pit::FormatError&) {
+    }
+    if (!ex) return nullptr;
+    auto* w = new ExerciseWindow(session_.folder(), res_, section, std::move(*ex), this);
+    w->setTest(section, store_->name());
+    // The start goes in at once: a test left unfinished is not offered again (docs/tests.md).
+    store_->testStarted(row.code, row.number);
+    const pit::Line code = row.code;
+    const int number = row.number;
+    connect(w, &ExerciseWindow::finished, this, [this, w, code, number](pit::ExerciseEnd, int percent) {
+        store_->testEnded(code, number, percent, w->seconds());
+    });
+    w->setAttribute(Qt::WA_DeleteOnClose);
+    w->move(pos() + QPoint(310, 90));
+    w->show();
+    // The list keeps the test until it ends [obs: work/m6t/b1.png].
     return w;
 }

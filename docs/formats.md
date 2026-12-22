@@ -160,7 +160,7 @@ write them are in [results.md](results.md) **[obs: work/m6r, work/m6w; code 10b0
 |---|---|---|
 | `userlist.pit` | on choosing a new student | a text line per student: name, `\|`, file stem (`Uczeń\|usr0001`, CR LF, CP1250) |
 | `usrNNNN` + `EXT.DAT` record 0 | on switching student and on exit, when there are records | results, below; `.DT2` for `PIT-L.BNK`, `.DT1` for `PIT-P.BNK` **[data]** |
-| `usrNNNN.tst` | on exit | `00 00`; test results (M6 slice 2) **[unconfirmed]** |
+| `usrNNNN.tst` | on switching student and on exit | test items, below; `00 00` without tests **[obs]** |
 | `wpos.dat` | on choosing the student, again on exit | 36 bytes, 18 words; window positions **[unconfirmed]** (Opcje → Standardowe ustawienia okien) |
 
 **Results file**, little-endian **[code 10b0:002d; obs: a crafted file round-tripped byte for
@@ -181,12 +181,28 @@ byte]**:
 | M | 2 | progress point count |
 | points | 5 each | percent (1), day (1), month (1), year (2) |
 
+**Test file** `usrNNNN.tst`, the same for both banks **[obs: work/m6t/p1–p3.tst; code 1060:0e79]**:
+a little-endian u16 count, then per item a Pascal string (length byte, CP1250 text) and one byte.
+The items and their use are in [tests.md](tests.md):
+
+| Text | Byte | Meaning |
+|---|---|---|
+| `&&code` | *k* | test *k* of the code was started |
+| `*k*code^ hh:mm:ss   ` | percent | test *k* ended with this score after this time |
+| `code` | percent | the code's latest score; one item, moved to the end on each result |
+
+After Test 1 (28 %) and then Test 2 (68 %) of `alg` the file is
+`05 00 | 05 "&&alg" 01 | 13 "*1*alg^ 00:02:10   " 1c | 05 "&&alg" 02 | 13 "*2*alg^ 00:02:10   " 44 | 03 "alg" 44`.
+In the dump (kind `tests`, for `USR*.TST`): `tests records=N`, `test i value= text=`, and
+`tests trailing len= fnv=` for bytes after the last item; a cut file prints what was read and
+`record count beyond end` or `record i beyond end`.
+
 In the dump (kind `results`, for `USR*.DT?`): `results records=N`, then per record
 `record i file= topics=a,b,c,d percent= exercises=` with the 15 values, `date=d.m.y time=h:mm
 level=`; `progress points=M`, `point i percent= date=`; bytes after the last point give
 `results trailing len= fnv=`. A cut file prints what was read and one of the errors `record count
 beyond end`, `record i beyond end`, `point count beyond end`, `point i beyond end`.
-`USERLIST.PIT` is dumped as lines, `WPOS.DAT` and `*.TST` as bytes. `tools/studentfixtures.py` writes
+`USERLIST.PIT` is dumped as lines, `WPOS.DAT` as bytes. `tools/studentfixtures.py` writes
 made-up files (and every cut of one) for `tools/check.sh`.
 
 ## Executables

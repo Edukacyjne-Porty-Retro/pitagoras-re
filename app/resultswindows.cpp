@@ -310,3 +310,83 @@ void ProgressDialog::paintEvent(QPaintEvent*)
     textOut(p, 51, 340, QString::fromStdString(pit::result_date(f.day, f.month, f.year)));
     textOut(p, 490, 340, QString::fromStdString(pit::result_date(l.day, l.month, l.year)));
 }
+
+// --- TestResultDialog -----------------------------------------------------------------------------
+
+TestResultDialog::TestResultDialog(const QString& student, int percent, const QString& duration, QWidget* parent)
+    : QDialog(parent), student_(student), duration_(duration), percent_(percent)
+{
+    setWindowTitle(QStringLiteral("Wyniki testu"));
+    setFixedSize(247, 248);  // window 253 × 280 (work/m6t/e1.tree)
+    setFace(this);
+    auto* ok = button(this, QStringLiteral("OK"), QRect(71, 210, 110, 24));
+    ok->setDefault(true);
+    connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+}
+
+void TestResultDialog::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    sunkenBox(p, 3, 3, 253 - 8, 280 - 28);
+    raisedBox(p, 4, 4, 253 - 9, 280 - 29);
+    p.setFont(ui::font(13));
+    p.setPen(QColor(192, 0, 0));
+    textOut(p, 25, 17, QString::fromUtf8("Uczeń:"));
+    textOut(p, 25, 75, QString::fromUtf8("Osiągnięty wynik:"));
+    textOut(p, 25, 145, QString::fromUtf8("Czas rozwiązywania:"));
+    p.setPen(Qt::black);
+    textOut(p, 25, 37, student_);
+    textOut(p, 25, 165, duration_);
+    ui::drawResultBar(p, QRect(25, 100, 202, 24), percent_);
+}
+
+// --- TestsDialog ----------------------------------------------------------------------------------
+
+TestsDialog::TestsDialog(const std::vector<pit::TestRow>& rows, QWidget* parent) : QDialog(parent)
+{
+    setWindowTitle(QString::fromUtf8("Wyniki testów"));
+    for (const auto& r : rows) {
+        if (r.number != 0) continue;
+        // The section's name: between '*' and '[' (1090:229b).
+        const pit::TreeNode n = pit::parse_tree({r.line}).front();
+        names_.push_back(str(n.label));
+        figures_.push_back(pit::test_figures(rows, r.group));
+    }
+    // The height follows the sections: 85 per pair, plus 135 (1090:229b); 580 wide.
+    const int pairs = (static_cast<int>(names_.size()) + 1) / 2;
+    height_ = pairs * 85 + 135;
+    setFixedSize(580 - 6, height_ - 32);
+    setFace(this);
+    auto* ok = button(this, QStringLiteral("OK"), QRect(310, height_ - 57, 120, 24));
+    ok->setDefault(true);
+    connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+    button(this, QStringLiteral("Pomoc"), QRect(440, height_ - 57, 120, 24));
+}
+
+void TestsDialog::paintEvent(QPaintEvent*)
+{
+    QPainter p(this);
+    sunkenBox(p, 3, 3, 580 - 8, height_ - 28);
+    raisedBox(p, 4, 4, 580 - 9, height_ - 29);
+    // The first half of the sections (rounded up) at x 10, bars at 130; the rest at x 310, bars at
+    // 440; from y 40, 24 between the rows and 60 more to the next section (1090:2937).
+    const int n = static_cast<int>(names_.size());
+    const int left = (n + 1) / 2;
+    const char* labels[] = {"Ilość wykonanych", "Średni wynik", "Najlepszy wynik"};
+    for (int i = 0; i < n; ++i) {
+        const bool first = i < left;
+        const int x = first ? 10 : 310, bar = first ? 130 : 440;
+        int y = 40 + 108 * (first ? i : i - left);
+        p.setFont(ui::font(13));
+        p.setPen(Qt::black);
+        textOut(p, x, y - 25, names_[static_cast<std::size_t>(i)]);
+        const pit::TestFigures& f = figures_[static_cast<std::size_t>(i)];
+        const int values[] = {f.done, f.mean, f.best};
+        for (int k = 0; k < 3; ++k, y += 24) {
+            p.setFont(ui::font(13));
+            p.setPen(QColor(255, 0, 0));
+            textOut(p, x, y, QString::fromUtf8(labels[k]));
+            ui::drawResultBar(p, QRect(bar, y, 102, 16), values[k]);
+        }
+    }
+}

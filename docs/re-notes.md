@@ -266,6 +266,20 @@ Rules in [results.md](results.md), layout in [formats.md](formats.md#student-fil
 - 1090:1bbc paints Wyniki ogólne, 1090:43db Bieżąca sesja, 1090:3806 Postępy, 1090:4a78 the chart
   axes, 1090:4103 the date labels; 1090:2ea6 sets Postępy's first point.
 
+## Tests [Ghidra 1000, 1030, 1060, 1090]
+
+Rules in [tests.md](tests.md).
+
+- `TestsTab_Build` 1060:1712 reads `mtree.dat` (string at 1060:16fa) and `TESTS.DAT`, matching the
+  codes with the levels' `LIST.DAT` keys; +0x4c the "last section" flag. `TestsTab_AddTests`
+  1060:0e79 adds a section's test rows; its constants at 1060:0e4b: `#`, `*`, `%`, `[`, `]`, `&&`,
+  nine spaces + `%Test `, `[10]`, `|`, `-`, `^`, `^[10]`. `TestResult_Paint` 1060:0353 is the panel.
+- Test mode is the exercise window's +0xb0. `TestResultDlg_Paint` 1030:b72a draws "Wyniki testu";
+  it reads the time from a string at +0x7a.
+- `TestsOverall_Init` 1090:229b sizes Wyniki testów, `TestsOverall_Paint` 1090:2937 draws it (labels
+  at 1090:2907). 1090:205f sends 0x715 to the parent, which computes the figures; the handler was
+  not found. `Cmd_TestResults` 1000:0fe7 opens it after sending 0x4c0 to Tematy.
+
 ## Wine: crash after choosing a student is a Wine bug **[obs]**
 
 Under Wine 10.0 and 8.0 alike, confirming the student dialog (preset `Uczeń` or a new name)

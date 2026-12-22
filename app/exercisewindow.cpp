@@ -3,10 +3,12 @@
 #include "exeresources.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
+#include "resultswindows.hpp"
 #include "widgets.hpp"
 
 #include "pit/answer.hpp"
 #include "pit/picture.hpp"
+#include "pit/tests.hpp"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -25,6 +27,7 @@ namespace {
 // Geometry of the original (docs/ui.md#the-exercise-window), relative to the parent's client area.
 constexpr QSize kClient(631, 569);
 constexpr QRect kWork(0, 37, 631, 532);
+constexpr int kTestShift = 20;  // a test's work area starts at 57, past the client's bottom [obs: work/m6t/b1.tree]
 // Pytanie is at 14,14, sized to its text: the widest line's right edge + 85 by the last line's
 // bottom + 35 [code 1030:afce; obs: 421 x 105 on 7SYM-01 #4, 410 x 125 on FU-PW-07]. Wskazówki is
 // 447 wide, 12 pixels below Pytanie, its bottom at 537 [obs: the same two exercises].
@@ -563,6 +566,24 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
 
 ExerciseWindow::~ExerciseWindow() = default;
 
+void ExerciseWindow::setTest(const QString& section, const QString& student)
+{
+    test_ = true;
+    student_ = student;
+    setWindowTitle(QStringLiteral("Test - ") + section);
+    work_->move(kWork.topLeft() + QPoint(0, kTestShift));
+    clock_.start();
+    auto* tick = new QTimer(this);
+    connect(tick, &QTimer::timeout, this, [this] { update(QRect(0, kWork.top(), width(), kTestShift)); });
+    tick->start(1000);
+}
+
+int ExerciseWindow::seconds() const
+{
+    if (endSeconds_ >= 0) return endSeconds_;
+    return clock_.isValid() ? static_cast<int>(clock_.elapsed() / 1000) : 0;
+}
+
 AnswerEditor* ExerciseWindow::answerEditor() const
 {
     return answer_->editor();
@@ -602,7 +623,11 @@ void ExerciseWindow::showQuestion(int q)
     std::vector<pit::DrawOp> ops;
     pit::Rgb color;
     int bottom = kQuestionTop;
-    if (qq.text) bottom = layoutBlock(*qq.text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft);
+    // A question without its own text shows the exercise text: only the tests' first questions have
+    // none, and Pytanie then shows the exercise's [obs: work/m6t/b1.png; whether the rule is this one
+    // or the test mode's is unconfirmed].
+    const auto& text = qq.text ? qq.text : exercise_.text;
+    if (text) bottom = layoutBlock(*text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft);
     question_->resize(opsRight(ops, *fonts_) + kQuestionRight, bottom + kQuestionBottom);
     question_->setOps(std::move(ops));
     const int hintsTop = question_->geometry().bottom() + 1 + kHintsGap;
@@ -720,15 +745,34 @@ void ExerciseWindow::syncHintPictures(bool reveal)
 
 void ExerciseWindow::end(pit::ExerciseEnd e)
 {
-    ended_ = true;
-    emit finished(e, score_.percent(e));
+    report(e);
     close();
+}
+
+void ExerciseWindow::report(pit::ExerciseEnd e)
+{
+    ended_ = true;
+    const int percent = score_.percent(e);
+    if (test_) {
+        // The clock stops at the last answer; "Wyniki testu" shows it (1030:b72a) [obs: work/m6t].
+        endSeconds_ = seconds();
+        TestResultDialog dlg(student_, percent, QString::fromStdString(pit::duration_text(pit::clock_text(endSeconds_))),
+                             this);
+        dlg.exec();
+    }
+    emit finished(e, percent);
 }
 
 void ExerciseWindow::settle()
 {
     ended_ = true;
     const std::optional<pit::ExerciseEnd> e = score_.leave();
+    if (test_) {
+        // Leaving a test ends it with what it earned so far (1030:6ce5: always "touched" in test
+        // mode) [obs: two answers, then Wyjście: 4 % and the time].
+        report(e.value_or(pit::ExerciseEnd::AllWrongLast));
+        return;
+    }
     if (!e) return;  // nothing touched: no result
     if (*e == pit::ExerciseEnd::Failed) info(cp1250("Ocena za zadanie - niedostateczny"), false);
     emit finished(*e, score_.percent(*e));
@@ -745,7 +789,16 @@ void ExerciseWindow::paintEvent(QPaintEvent*)
     QPainter p(this);
     p.fillRect(rect(), ui::kFace);
     p.setPen(ui::kGroove);
-    p.drawLine(0, kWork.top() - 1, width() - 1, kWork.top() - 1);
+    const int workTop = kWork.top() + (test_ ? kTestShift : 0);
+    p.drawLine(0, workTop - 1, width() - 1, workTop - 1);
+    if (test_) {
+        // The clock and the question counter, capitals from y 37 [obs: work/m6t/b1.png].
+        p.setFont(ui::font(13, true));
+        p.setPen(Qt::black);
+        p.setBackgroundMode(Qt::TransparentMode);
+        p.drawText(16, 47, QString::fromStdString(pit::clock_text(seconds())));
+        p.drawText(101, 47, QStringLiteral("Zadanie %1/%2").arg(current_ + 1).arg(score_.questions()));
+    }
     // The active window's button: a red rectangle one pixel outside it [obs].
     if (active_ >= 0) {
         p.setPen(QColor(255, 0, 0));

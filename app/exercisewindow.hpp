@@ -12,6 +12,7 @@
 #include <QAbstractButton>
 #include <QImage>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
 
 #include <functional>
@@ -159,6 +160,13 @@ public:
     void revealHint();  // a click on Wskazówka
     AnswerEditor* answerEditor() const;
 
+    // Test mode (docs/tests.md#the-test-window): "Test - " and the section in the title, the clock
+    // and "Zadanie k/n" above the work area, no "niedostateczny" box, and the end shows "Wyniki
+    // testu" for the student. Call before showing the window.
+    void setTest(const QString& section, const QString& student);
+    bool isTest() const { return test_; }
+    int seconds() const;  // the test's clock
+
 signals:
     // The exercise ended (every question done, or left after touching it): how, and the percentage.
     void finished(pit::ExerciseEnd end, int percent);
@@ -175,6 +183,7 @@ private:
     void submit();
     void settle();  // closing before the end (docs/answers.md#points-and-score, leaving early)
     void end(pit::ExerciseEnd e);
+    void report(pit::ExerciseEnd e);  // the result: "Wyniki testu" in a test, then finished()
     void info(const QString& text, bool warning);
 
     std::unique_ptr<PageFonts> fonts_;
@@ -194,4 +203,9 @@ private:
     PageWindow* pictures_ = nullptr;
     PageWindow* hintPictures_ = nullptr;  // "Wskazówki - rysunki"
     std::vector<ui::BitmapButton*> tools_;
+
+    bool test_ = false;
+    QString student_;
+    QElapsedTimer clock_;
+    int endSeconds_ = -1;
 };

@@ -18,6 +18,7 @@
 #include "pit/riff.hpp"
 #include "pit/scoring.hpp"
 #include "pit/strings.hpp"
+#include "pit/tests.hpp"
 #include "pit/version.hpp"
 
 #include <cfloat>
@@ -786,6 +787,52 @@ void test_results()
 #endif
 }
 
+void test_tests()
+{
+    // Two tests of "alg" as the original records them [obs: docs/tests.md].
+    std::vector<pit::TestItem> items;
+    pit::test_started(items, "alg", 1);
+    pit::test_ended(items, "alg", 1, 28, 130);
+    pit::test_started(items, "alg", 2);
+    pit::test_ended(items, "alg", 2, 68, 130);
+    const pit::Bytes b = pit::write_tests(items);
+    const std::string expect = std::string("\x05\x00", 2) + "\x05" "&&alg\x01" + "\x13*1*alg^ 00:02:10   \x1c"
+                               + "\x05&&alg\x02" + "\x13*2*alg^ 00:02:10   D" + "\x03" "algD";
+    check(std::string(b.begin(), b.end()) == expect, "test items are written as the original writes them");
+    const auto back = pit::parse_tests(pit::ByteView(b.data(), b.size()));
+    check(back.size() == 5 && back[3].text == "*2*alg^ 00:02:10   " && back[4].value == 68, "test items read back");
+    check(throws([&] { pit::parse_tests(pit::ByteView(b.data(), b.size() - 1)); }), "a cut test file throws");
+    std::string err;
+    const auto part = pit::parse_tests_partial(pit::ByteView(b.data(), 9), &err);
+    check(part.size() == 1 && err == "record 1 beyond end", "a cut test file keeps the items before the cut");
+
+    check(pit::clock_text(0) == "00:00:00" && pit::clock_text(3725) == "01:02:05", "clock_text");
+    check(pit::duration_text(" 00:02:10") == "2 min. 10 sek.", "duration with minutes and seconds");
+    check(pit::duration_text(" 01:00:05") == "1 godz. 5 sek.", "a zero part is left out");
+    check(pit::duration_text(" 00:00:27") == "27 sek.", "seconds only");
+
+    // Wyniki testów [obs: a crafted file: 10, 11, 11 of ten tests; 20 and 43 of three rows].
+    std::vector<pit::TestRow> rows;
+    auto add = [&](int group, int number, bool done, int score) {
+        pit::TestRow r;
+        r.group = group;
+        r.number = number;
+        r.done = done;
+        r.score = score;
+        rows.push_back(r);
+    };
+    add(0, 0, false, 0);
+    for (int k = 1; k <= 10; ++k) add(0, k, k <= 3, k == 1 ? 10 : 11);
+    add(1, 0, false, 0);
+    add(1, 1, true, 20);
+    add(1, 1, true, 43);
+    add(1, 2, false, 0);
+    const pit::TestFigures a = pit::test_figures(rows, 0), g = pit::test_figures(rows, 1);
+    check(a.done == 30 && a.mean == 11 && a.best == 11, "test figures of a section");
+    check(g.done == 67 && g.mean == 32 && g.best == 43, "test figures count rows and round the mean");
+    check(pit::test_figures(rows, 5).done == 0, "a section without rows");
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -803,6 +850,7 @@ int main()
     test_scoring();
     test_answer_field();
     test_results();
+    test_tests();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

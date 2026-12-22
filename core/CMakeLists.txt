@@ -17,6 +17,7 @@ add_library(pit_core STATIC
     src/mathlayout.cpp
     src/picture.cpp
     src/results.cpp
+    src/tests.cpp
     src/riff.cpp
     src/scoring.cpp
     src/strings.cpp

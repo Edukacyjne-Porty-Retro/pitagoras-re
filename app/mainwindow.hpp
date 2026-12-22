@@ -5,13 +5,18 @@
 
 #include "exeresources.hpp"
 #include "pit/catalog.hpp"
+#include "pit/tests.hpp"
 
 #include <QAbstractButton>
 #include <QImage>
 #include <QMainWindow>
 
-#include <memory>
 #include <QWidget>
+
+#include <map>
+#include <memory>
+#include <utility>
+#include <vector>
 
 // The work area below the toolbar: a *.btm picture from the data folder, stretched to the window's
 // width and its height less 49 (StretchBlt, 1050:0385), or a plain colour without one.
@@ -61,6 +66,10 @@ public:
     // Opens an exercise of the chosen file: at random, or the one with this 0-based index among those
     // with a text. Null when the file has none.
     ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1);
+    // Opens a test of the Testy tab (docs/tests.md): exercise `row.number` of its file in test mode.
+    ExerciseWindow* openTest(const pit::TestRow& row, const QString& section);
+    // The Testy tab's rows for the current student and scope.
+    std::vector<pit::TestRow> testRows();
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -69,9 +78,12 @@ private:
     void buildMenu(const ExeResources& res);
     void buildToolbar(const ExeResources& res);
     void command(int id);
+    void refreshTests();
+    int exerciseCount(const pit::Line& archive, const pit::Line& member);
 
     Session& session_;
     const ExeResources& res_;
+    std::map<std::pair<pit::Line, pit::Line>, int> exerciseCounts_;
     QString student_;
     std::unique_ptr<StudentStore> store_;
     bool leaving_ = false;

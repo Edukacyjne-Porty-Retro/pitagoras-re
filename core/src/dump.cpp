@@ -96,6 +96,8 @@ std::string kind_of(const std::string& name, ByteView d, bool in_archive)
         return "strings";
     if (up.size() >= 7 && up.compare(0, 3, "USR") == 0 && up.compare(up.size() - 4, 3, ".DT") == 0)
         return "results";
+    if (up.size() >= 7 && up.compare(0, 3, "USR") == 0 && ends_with(up, ".TST"))
+        return "tests";
     if (up == "PIT.NAM" || up == "PIT.CNT" || up == "USERLIST.PIT" || ends_with(up, ".URL"))
         return "lines";
     if (up == "BANK.CFG")
@@ -143,6 +145,27 @@ void dump_results(ByteView d, std::string& out)
     }
     if (p < d.size())
         line(out, "  results trailing len=" + unum(d.size() - p) + " fnv=" + fnv1a64_hex(d.subspan(p)));
+}
+
+// A student's test results (docs/formats.md#student-files): a count, then items of a Pascal string
+// and a byte.
+void dump_tests(ByteView d, std::string& out)
+{
+    if (d.size() < 2)
+        throw FormatError("record count beyond end");
+    const std::size_t n = read_u16(d, 0);
+    line(out, "  tests records=" + unum(n));
+    std::size_t p = 2;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (p >= d.size() || p + 1 + d[p] + 1 > d.size())
+            throw FormatError("record " + unum(i) + " beyond end");
+        const std::size_t len = d[p];
+        line(out, "  test " + unum(i) + " value=" + unum(d[p + 1 + len]) + " text="
+                      + dump_quote(d.subspan(p + 1, len)));
+        p += len + 2;
+    }
+    if (p < d.size())
+        line(out, "  tests trailing len=" + unum(d.size() - p) + " fnv=" + fnv1a64_hex(d.subspan(p)));
 }
 
 struct Member {
@@ -471,6 +494,8 @@ void dump_file(const std::string& path, ByteView d, bool in_archive, std::string
             dump_lines(d, out);
         else if (kind == "results")
             dump_results(d, out);
+        else if (kind == "tests")
+            dump_tests(d, out);
         else if (kind == "text")
             line(out, "  text " + dump_quote(d));
         else if (kind == "bytes")

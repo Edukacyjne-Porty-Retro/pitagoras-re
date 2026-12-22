@@ -6,6 +6,7 @@
 
 #include "pit/catalog.hpp"
 #include "pit/results.hpp"
+#include "pit/tests.hpp"
 
 #include <QAbstractScrollArea>
 #include <QImage>
@@ -56,24 +57,31 @@ class TopicsWindow : public QWidget {
 public:
     TopicsWindow(Session& session, const ExeResources& res, QWidget* parent);
     void reload();  // after the scope changed
-    TopicList* list() const { return lists_[0]; }
+    // The Testy tab's rows (docs/tests.md#the-testy-tab); the selection is kept by row.
+    void setTests(std::vector<pit::TestRow> rows);
+    TopicList* list(int tab = 0) const { return lists_[tab]; }
+    const std::vector<pit::TestRow>& tests() const { return tests_; }
+    void showTab(int tab);
     // The progress panel's values for a group "[ids]" (the selected node of Zadania).
     std::function<pit::Totals(const pit::Line& group)> totals;
 
 signals:
     // A topic was opened: its name and ids; examples for the Przykłady button.
     void topicOpened(const QString& name, const pit::Line& ids, bool examples);
+    // A test not yet done was opened in the Testy tab: its row and its section's name.
+    void testOpened(const pit::TestRow& row, const QString& section);
 
 protected:
     void paintEvent(QPaintEvent*) override;
 
 private:
-    void showTab(int tab);
     void open(int tab, int row, bool examples);
 
     Session& session_;
     ui::BitmapButton* tabs_[3] = {};
     TopicList* lists_[3] = {};
+    ui::BitmapButton* examples_ = nullptr;
     int tab_ = 0;
     bool barsLive_ = false;  // the panel shows 0 % until the Zadania selection changes
+    std::vector<pit::TestRow> tests_;
 };

@@ -17,6 +17,7 @@ Read first:
 - [docs/ui.md](docs/ui.md): screens and windows of the original, with their geometry.
 - [docs/catalog.md](docs/catalog.md): topic trees, the scope (Zakres) and the chooser's lists.
 - [docs/results.md](docs/results.md): student files, recorded results, totals and the Wyniki windows.
+- [docs/tests.md](docs/tests.md): the Testy tab, test mode and its clock, `usr*.tst`, Wyniki testów.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -135,6 +136,14 @@ made-up ones):
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen overall --png work/overall.png
+```
+
+The Testy tab (`testy`, `--item N` selects row N), a test (`test`, row N's test; `--type` answers it,
+message boxes close by themselves), Wyniki testów (`tests`), or Wyniki testu (`testresult` with
+`--percent` and `--seconds`); with a scratch `XDG_CONFIG_HOME` the scope is the original's:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen testy --item 2 --png work/testy.png
 ```
 
 Topics, levels and chooser lists of both scopes (compared with the Python twin by `check.sh`):

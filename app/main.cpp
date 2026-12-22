@@ -34,6 +34,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDialog>
 #include <QImage>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -209,7 +210,7 @@ int main(int argc, char** argv)
                                          QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
                                          QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption screenOpt(QStringLiteral("screen"),
-                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress) offscreen; with --png."),
+                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests) offscreen; with --png."),
                                        QStringLiteral("name"));
     const QCommandLineOption backgroundOpt(QStringLiteral("background"),
                                            QStringLiteral("Use this *.btm instead of a random one."),
@@ -228,10 +229,16 @@ int main(int argc, char** argv)
     const QCommandLineOption studentOpt(QStringLiteral("student"),
                                         QStringLiteral("With --screen: choose this student first (the port's student files)."),
                                         QStringLiteral("name"));
+    const QCommandLineOption percentOpt(QStringLiteral("percent"),
+                                        QStringLiteral("With --screen testresult: the score."), QStringLiteral("number"),
+                                        QStringLiteral("0"));
+    const QCommandLineOption secondsOpt(QStringLiteral("seconds"),
+                                        QStringLiteral("With --screen testresult: the time in seconds."),
+                                        QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -257,12 +264,91 @@ int main(int argc, char** argv)
                 std::unique_ptr<QDialog> results;
                 std::unique_ptr<ChooserDialog> chooser;
                 ExerciseWindow* exercise = nullptr;
+                bool exerciseAlive = true;
+                // Message boxes opened by typed answers close at once, as if OK was pressed.
+                QTimer closer;
+                QObject::connect(&closer, &QTimer::timeout, [] {
+                    if (QWidget* m = QApplication::activeModalWidget())
+                        if (auto* d = qobject_cast<QDialog*>(m)) d->accept();
+                });
+                closer.start(10);
+                // --type steps: text typed into the answer field, or :left :right :up :down :bs :del
+                // :frac :root :pow :clear :ret, or :click:X,Y in the field.
+                auto typeSteps = [&](ExerciseWindow* target) {
+                    AnswerEditor* ed = target->answerEditor();
+                    for (const QString& step : cli.values(typeOpt)) {
+                        const std::pair<const char*, int> keys[] = {
+                            {":left", Qt::Key_Left}, {":right", Qt::Key_Right}, {":up", Qt::Key_Up},
+                            {":down", Qt::Key_Down}, {":bs", Qt::Key_Backspace}, {":del", Qt::Key_Delete},
+                            {":ret", Qt::Key_Return}};
+                        const std::pair<const char*, int> buttons[] = {
+                            {":frac", 0}, {":root", 1}, {":pow", 2}, {":clear", 11}};
+                        bool done = false;
+                        for (const auto& [kname, key] : keys)
+                            if (step == QLatin1String(kname)) {
+                                QKeyEvent ev(QEvent::KeyPress, key, Qt::NoModifier);
+                                QApplication::sendEvent(ed, &ev);
+                                done = true;
+                            }
+                        for (const auto& [bname, i] : buttons)
+                            if (step == QLatin1String(bname)) {
+                                ed->keyButton(i)->click();
+                                done = true;
+                            }
+                        if (!done && step.startsWith(QStringLiteral(":click:"))) {
+                            const QStringList xy = step.mid(7).split(u',');
+                            const QPointF at(xy.value(0).toInt(), xy.value(1).toInt());
+                            QMouseEvent ev(QEvent::MouseButtonPress, at, ed->mapToGlobal(at), Qt::LeftButton,
+                                           Qt::LeftButton, Qt::NoModifier);
+                            QApplication::sendEvent(ed, &ev);
+                            done = true;
+                        }
+                        if (!done)
+                            for (const QChar c : step) {
+                                QKeyEvent ev(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+                                QApplication::sendEvent(ed, &ev);
+                            }
+                    }
+                };
                 if (name == QStringLiteral("student")) w = &dlg;
                 else if (name == QStringLiteral("zakres")) w = &zakres;
                 else if (name == QStringLiteral("summary")) w = (results = std::make_unique<SummaryDialog>(session, main.store(), &main)).get();
                 else if (name == QStringLiteral("overall")) w = (results = std::make_unique<OverallDialog>(session, main.store(), &main)).get();
                 else if (name == QStringLiteral("session")) w = (results = std::make_unique<SessionDialog>(session, main.store(), &main)).get();
                 else if (name == QStringLiteral("progress")) w = (results = std::make_unique<ProgressDialog>(main.store(), res, &main)).get();
+                else if (name == QStringLiteral("tests")) w = (results = std::make_unique<TestsDialog>(main.testRows(), &main)).get();
+                else if (name == QStringLiteral("testresult")) {
+                    const QString who = cli.isSet(studentOpt) ? cli.value(studentOpt) : QString::fromUtf8("Uczeń");
+                    const std::string time = pit::duration_text(pit::clock_text(cli.value(secondsOpt).toInt()));
+                    w = (results = std::make_unique<TestResultDialog>(who, cli.value(percentOpt).toInt(),
+                                                                       QString::fromStdString(time), &main)).get();
+                } else if (name == QStringLiteral("testy") || name == QStringLiteral("test")) {
+                    // The Testy tab, its row --item (1-based) selected; "test" opens that row's test.
+                    main.topics()->showTab(2);
+                    const auto& rows = main.topics()->tests();
+                    const int row = cli.isSet(itemOpt) ? cli.value(itemOpt).toInt() - 1 : 0;
+                    if (row >= 0 && row < static_cast<int>(rows.size())) main.topics()->list(2)->setCurrent(row);
+                    if (name == QStringLiteral("test")) {
+                        if (row < 0 || row >= static_cast<int>(rows.size()) || rows[static_cast<std::size_t>(row)].number == 0) {
+                            std::fputs("pitagoras: --screen test needs --item with a test row\n", stderr);
+                            return 2;
+                        }
+                        const pit::TestRow t = rows[static_cast<std::size_t>(row)];
+                        QString section;
+                        for (const auto& r : rows)
+                            if (r.number == 0 && r.group == t.group)
+                                section = text(pit::parse_tree({r.line}).front().label);
+                        exercise = main.openTest(t, section);
+                        if (exercise)
+                            QObject::connect(exercise, &QObject::destroyed, [&exerciseAlive] { exerciseAlive = false; });
+                        if (!exercise) {
+                            std::fputs("pitagoras: no test to show\n", stderr);
+                            return 1;
+                        }
+                        typeSteps(exercise);
+                        w = exercise;
+                    }
+                }
                 else if (name == QStringLiteral("chooser") || name == QStringLiteral("exercise")) {
                     // --topic: a topic name of the Zadania tree; --question picks the preview exercise.
                     const auto& nodes = main.topics()->list()->nodes();
@@ -286,6 +372,8 @@ int main(int argc, char** argv)
                             return 1;
                         }
                         exercise = main.openExercise(text(it->label), *chooser->chosen(), index);
+                        if (exercise)
+                            QObject::connect(exercise, &QObject::destroyed, [&exerciseAlive] { exerciseAlive = false; });
                         if (!exercise) {
                             std::fputs("pitagoras: no exercise to show\n", stderr);
                             return 1;
@@ -297,48 +385,15 @@ int main(int argc, char** argv)
                             for (int k = 0; k < n; ++k) exercise->revealHint();
                         }
                         if (cli.isSet(paneOpt)) exercise->openPictures();
-                        // --type steps: text typed into the field, or :left :right :up :down :bs :del
-                        // :frac :root :pow :clear :ret, or :click:X,Y in the field.
-                        AnswerEditor* ed = exercise->answerEditor();
-                        for (const QString& step : cli.values(typeOpt)) {
-                            const std::pair<const char*, int> keys[] = {
-                                {":left", Qt::Key_Left}, {":right", Qt::Key_Right}, {":up", Qt::Key_Up},
-                                {":down", Qt::Key_Down}, {":bs", Qt::Key_Backspace}, {":del", Qt::Key_Delete},
-                                {":ret", Qt::Key_Return}};
-                            const std::pair<const char*, int> buttons[] = {
-                                {":frac", 0}, {":root", 1}, {":pow", 2}, {":clear", 11}};
-                            bool done = false;
-                            for (const auto& [kname, key] : keys)
-                                if (step == QLatin1String(kname)) {
-                                    QKeyEvent ev(QEvent::KeyPress, key, Qt::NoModifier);
-                                    QApplication::sendEvent(ed, &ev);
-                                    done = true;
-                                }
-                            for (const auto& [bname, i] : buttons)
-                                if (step == QLatin1String(bname)) {
-                                    ed->keyButton(i)->click();
-                                    done = true;
-                                }
-                            if (!done && step.startsWith(QStringLiteral(":click:"))) {
-                                const QStringList xy = step.mid(7).split(u',');
-                                const QPointF at(xy.value(0).toInt(), xy.value(1).toInt());
-                                QMouseEvent ev(QEvent::MouseButtonPress, at, ed->mapToGlobal(at), Qt::LeftButton,
-                                               Qt::LeftButton, Qt::NoModifier);
-                                QApplication::sendEvent(ed, &ev);
-                                done = true;
-                            }
-                            if (!done)
-                                for (const QChar c : step) {
-                                    QKeyEvent ev(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
-                                    QApplication::sendEvent(ed, &ev);
-                                }
-                        }
+                        typeSteps(exercise);
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session or progress\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult or tests\n", stderr);
                     return 2;
                 }
+                // Typed to the end, the exercise closed: the main window instead.
+                if (exercise && (!exerciseAlive || exercise->isHidden())) w = &main;
                 w->show();
                 QApplication::processEvents();
                 return w->grab().save(cli.value(pngOpt)) ? 0 : 1;

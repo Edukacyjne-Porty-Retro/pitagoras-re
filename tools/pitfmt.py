@@ -194,6 +194,23 @@ def dump_results(d, out):
         out.append(f"  results trailing len={len(d) - p} fnv={fnv1a64(d[p:])}")
 
 
+def dump_tests(d, out):
+    """A student's test results (docs/formats.md#student-files): Pascal strings with a byte each."""
+    if len(d) < 2:
+        raise FormatError("record count beyond end")
+    n = u16(d, 0)
+    out.append(f"  tests records={n}")
+    p = 2
+    for i in range(n):
+        if p >= len(d) or p + 1 + d[p] + 1 > len(d):
+            raise FormatError(f"record {i} beyond end")
+        ln = d[p]
+        out.append(f"  test {i} value={d[p + 1 + ln]} text={esc(d[p + 1:p + 1 + ln])}")
+        p += ln + 2
+    if p < len(d):
+        out.append(f"  tests trailing len={len(d) - p} fnv={fnv1a64(d[p:])}")
+
+
 def dump_bytes(d, out):
     out.append(f"  bytes {d.hex()}")
 
@@ -522,6 +539,8 @@ def kind_of(name: str, d: bytes, in_archive: bool) -> str:
         return "strings"
     if len(up) >= 7 and up.startswith("USR") and up[-4:-1] == ".DT":
         return "results"
+    if len(up) >= 7 and up.startswith("USR") and up.endswith(".TST"):
+        return "tests"
     if up in LINES_NAMES or up.endswith(".URL"):
         return "lines"
     if up in TEXT_NAMES:
@@ -553,6 +572,8 @@ def dump_file(path, d, in_archive, out):
             dump_lines(d, out)
         elif kind == "results":
             dump_results(d, out)
+        elif kind == "tests":
+            dump_tests(d, out)
         elif kind == "text":
             dump_text(d, out)
         elif kind == "bytes":

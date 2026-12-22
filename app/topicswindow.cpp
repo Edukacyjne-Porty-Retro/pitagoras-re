@@ -109,8 +109,12 @@ void TopicList::paintEvent(QPaintEvent*)
         // The icon at 13 + a space's width per character before the marker [obs].
         const int iconX = 13 + fm.horizontalAdvance(QLatin1Char(' ')) * static_cast<int>(n.marker);
         p.drawImage(iconX, y + 2, n.section ? section_ : topic_);
-        const QString label = text(n.label);
+        // A done test ends its name with '^' and is drawn red (1060:0e79) [obs: work/m6t/e2.png].
+        QString label = text(n.label);
+        const bool red = label.endsWith(u'^');
+        if (red) label.chop(1);
         const int textX = iconX + 21;
+        p.setPen(red ? QColor(255, 0, 0) : QColor(Qt::black));
         textAt(p, textX, y + 6, label);
         if (row == current_) {
             p.setPen(Qt::black);
@@ -174,10 +178,10 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
         lists_[t]->setVisible(t == 0);
         connect(lists_[t], &TopicList::activated, this, [this, t](int row) { open(t, row, false); });
     }
-    auto* examples = new ui::BitmapButton(res.bitmap(QStringLiteral("EXAMPLE1")), res.bitmap(QStringLiteral("EXAMPLE2")),
-                                          this, ui::kBorder);
-    examples->move(c + QPoint(5, 522));
-    connect(examples, &QAbstractButton::clicked, this, [this] { open(tab_, lists_[tab_]->current(), true); });
+    examples_ = new ui::BitmapButton(res.bitmap(QStringLiteral("EXAMPLE1")), res.bitmap(QStringLiteral("EXAMPLE2")),
+                                    this, ui::kBorder);
+    examples_->move(c + QPoint(5, 522));
+    connect(examples_, &QAbstractButton::clicked, this, [this] { open(tab_, lists_[tab_]->current(), true); });
     auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
     help->setGeometry(QRect(c + QPoint(363, 522), QSize(124, 27)));  // the help viewer is M6
     reload();
@@ -188,21 +192,44 @@ void TopicsWindow::reload()
     lists_[0]->setNodes(pit::parse_tree(session_.bankRecords("MTREE.DAT")));
     barsLive_ = false;
     lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
-    // The Testy tab lists the tests (M6).
+}
+
+void TopicsWindow::setTests(std::vector<pit::TestRow> rows)
+{
+    tests_ = std::move(rows);
+    pit::Lines lines;
+    for (const auto& r : tests_) lines.push_back(r.line);
+    const int keep = lists_[2]->current();
+    lists_[2]->setNodes(pit::parse_tree(lines));
+    if (keep > 0 && keep < static_cast<int>(tests_.size())) lists_[2]->setCurrent(keep);
+    update();
 }
 
 void TopicsWindow::showTab(int tab)
 {
     tab_ = tab;
     for (int t = 0; t < 3; ++t) lists_[t]->setVisible(t == tab);
+    // The Testy tab has no Przykłady [obs: work/m6t/a1.png].
+    examples_->setVisible(tab != 2);
     update();
     lists_[tab]->setFocus();
 }
 
 void TopicsWindow::open(int tab, int row, bool examples)
 {
+    // A test not yet done opens; a done one (red) opens nothing [obs: work/m6t/i0.png].
+    if (tab == 2) {
+        if (row < 0 || row >= static_cast<int>(tests_.size())) return;
+        const pit::TestRow& t = tests_[static_cast<std::size_t>(row)];
+        if (t.number == 0 || t.done) return;
+        QString section;
+        for (const auto& r : tests_)
+            if (r.number == 0 && r.group == t.group) section = text(pit::parse_tree({r.line}).front().label);
+        emit testOpened(t, section);
+        return;
+    }
     // Only topics of the Zadania tab open the chooser; sections open nothing [obs]. The textbook
-    // and the tests are M6.
+    // is M6.
     if (tab != 0) return;
     const auto& nodes = lists_[0]->nodes();
     if (row < 0 || row >= static_cast<int>(nodes.size())) return;
@@ -246,6 +273,22 @@ void TopicsWindow::paintEvent(QPaintEvent*)
     p.setPen(ui::kGroove);
     p.drawLine(3, 512, 495, 512);
     p.drawLine(495, 449, 495, 512);
+    if (tab_ == 2) {
+        // The Testy tab: a done test's score and time, nothing else (TestResult_Paint 1060:0353,
+        // at 10,10 / 150,10 / 150,30 in the panel's client) [obs: work/m6t/u1.png].
+        const int cur = lists_[2]->current();
+        if (cur < 0 || cur >= static_cast<int>(tests_.size())) return;
+        const pit::TestRow& t = tests_[static_cast<std::size_t>(cur)];
+        if (!t.done) return;
+        p.setFont(ui::font(13));
+        p.setPen(QColor(255, 0, 0));
+        textAt(p, 13, 462, QStringLiteral("Wynik:"));
+        textAt(p, 153, 462, QStringLiteral("Czas:"));
+        p.setPen(Qt::black);
+        textAt(p, 153, 482, QString::fromStdString(pit::duration_text(t.time)));
+        ui::drawResultBar(p, QRect(13, 479, 102, 20), t.score);
+        return;
+    }
     struct {
         const char* title;
         int x;

@@ -7,6 +7,7 @@
 
 #include "pit/catalog.hpp"
 #include "pit/results.hpp"
+#include "pit/tests.hpp"
 
 #include <QString>
 
@@ -63,11 +64,19 @@ public:
     // Today's point of "Postępy w nauce" (1000:21e7, 1090:06e0): the whole material's progress.
     void addProgressToday();
 
+    // Test results (docs/tests.md), in usrNNNN.tst whatever the bank.
+    const std::vector<pit::TestItem>& tests() const { return tests_; }
+    // The rows of the Testy tab; `exercises` counts a test file's exercises.
+    std::vector<pit::TestRow> testRows(const std::function<int(const pit::Line&, const pit::Line&)>& exercises);
+    void testStarted(const pit::Line& code, int number);
+    void testEnded(const pit::Line& code, int number, int percent, int seconds);
+
     // Called after records change (the Tematy bars follow).
     std::function<void()> changed;
 
 private:
     QString resultsPath() const;
+    QString testsPath() const;
     void load();
     pit::Line levelCode(const pit::Line& archive);
 
@@ -75,6 +84,7 @@ private:
     QString folder_;
     QString name_, stem_;
     pit::StudentResults results_;
+    std::vector<pit::TestItem> tests_;
     std::vector<pit::ResultRecord> session_records_;
     std::optional<pit::LevelInfo> levels_;
     pit::Totals before_;
