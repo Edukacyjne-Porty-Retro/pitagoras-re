@@ -23,7 +23,9 @@
 #include "zakresdialog.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
+#include "resultswindows.hpp"
 #include "studentdialog.hpp"
+#include "studentstore.hpp"
 
 #include "pit/markup.hpp"
 #include "pit/mathlayout.hpp"
@@ -207,7 +209,7 @@ int main(int argc, char** argv)
                                          QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
                                          QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption screenOpt(QStringLiteral("screen"),
-                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise) offscreen; with --png."),
+                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress) offscreen; with --png."),
                                        QStringLiteral("name"));
     const QCommandLineOption backgroundOpt(QStringLiteral("background"),
                                            QStringLiteral("Use this *.btm instead of a random one."),
@@ -223,10 +225,13 @@ int main(int argc, char** argv)
     const QCommandLineOption revealsOpt(QStringLiteral("reveals"),
                                         QStringLiteral("With --screen exercise: open the hints and click Wskazówka N times."),
                                         QStringLiteral("number"));
+    const QCommandLineOption studentOpt(QStringLiteral("student"),
+                                        QStringLiteral("With --screen: choose this student first (the port's student files)."),
+                                        QStringLiteral("name"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt, itemOpt, revealsOpt, tipOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -245,12 +250,19 @@ int main(int argc, char** argv)
             if (cli.isSet(screenOpt)) {
                 const QString name = cli.value(screenOpt);
                 QWidget* w = &main;
-                StudentDialog dlg(cli.value(dataOpt), &main);
+                if (cli.isSet(studentOpt))
+                    main.setStudent(cli.value(studentOpt));
+                StudentDialog dlg(cli.value(dataOpt), main.store(), &main);
                 ZakresDialog zakres(session.scope(), res, &main);
+                std::unique_ptr<QDialog> results;
                 std::unique_ptr<ChooserDialog> chooser;
                 ExerciseWindow* exercise = nullptr;
                 if (name == QStringLiteral("student")) w = &dlg;
                 else if (name == QStringLiteral("zakres")) w = &zakres;
+                else if (name == QStringLiteral("summary")) w = (results = std::make_unique<SummaryDialog>(session, main.store(), &main)).get();
+                else if (name == QStringLiteral("overall")) w = (results = std::make_unique<OverallDialog>(session, main.store(), &main)).get();
+                else if (name == QStringLiteral("session")) w = (results = std::make_unique<SessionDialog>(session, main.store(), &main)).get();
+                else if (name == QStringLiteral("progress")) w = (results = std::make_unique<ProgressDialog>(main.store(), res, &main)).get();
                 else if (name == QStringLiteral("chooser") || name == QStringLiteral("exercise")) {
                     // --topic: a topic name of the Zadania tree; --question picks the preview exercise.
                     const auto& nodes = main.topics()->list()->nodes();
@@ -262,6 +274,7 @@ int main(int argc, char** argv)
                         return 2;
                     }
                     chooser = std::make_unique<ChooserDialog>(session, text(it->label), it->ids, false, &main);
+                    chooser->previous = [&main](const pit::ChooserEntry& e) { return main.store().previous(e); };
                     const int index = cli.isSet(questionOpt) ? cli.value(questionOpt).toInt() - 1 : -1;
                     if (cli.isSet(questionOpt)) chooser->setPreviewIndex(index);
                     if (cli.isSet(itemOpt)) chooser->selectRow(cli.value(itemOpt).toInt() - 1);
@@ -323,7 +336,7 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser or exercise\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session or progress\n", stderr);
                     return 2;
                 }
                 w->show();

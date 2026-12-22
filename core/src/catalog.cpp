@@ -146,11 +146,14 @@ DataFolder::Arc& DataFolder::open(const Line& archive)
         try {
             a.data = read_file(root_ + "/" + f);
             const Archive parsed = parse_archive(ByteView(a.data.data(), a.data.size()));
-            for (const auto& e : parsed.entries)
-                a.members.emplace(upper(Line(e.name.begin(), e.name.end())), e.data);
+            for (const auto& e : parsed.entries) {
+                a.order.push_back(upper(Line(e.name.begin(), e.name.end())));
+                a.members.emplace(a.order.back(), e.data);
+            }
             a.ok = true;
         } catch (const std::exception&) {
             a.members.clear();
+            a.order.clear();
         }
         break;
     }
@@ -162,6 +165,16 @@ const ByteView* DataFolder::member(const Line& archive, const Line& name)
     Arc& a = open(archive);
     const auto it = a.members.find(upper(name));
     return it == a.members.end() ? nullptr : &it->second;
+}
+
+int DataFolder::member_index(const Line& archive, const Line& name)
+{
+    const Arc& a = open(archive);
+    const Line key = upper(name);
+    for (std::size_t i = 0; i < a.order.size(); ++i)
+        if (a.order[i] == key)
+            return static_cast<int>(i + 1);
+    return 0;
 }
 
 Lines DataFolder::records(const Line& archive, const Line& name)

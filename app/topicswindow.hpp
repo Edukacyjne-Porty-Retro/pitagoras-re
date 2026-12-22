@@ -5,11 +5,13 @@
 // and Pomoc.
 
 #include "pit/catalog.hpp"
+#include "pit/results.hpp"
 
 #include <QAbstractScrollArea>
 #include <QImage>
 #include <QWidget>
 
+#include <functional>
 #include <vector>
 
 class ExeResources;
@@ -31,6 +33,7 @@ public:
 
 signals:
     void activated(int row);  // Return or a double click
+    void currentChanged(int row);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -54,6 +57,8 @@ public:
     TopicsWindow(Session& session, const ExeResources& res, QWidget* parent);
     void reload();  // after the scope changed
     TopicList* list() const { return lists_[0]; }
+    // The progress panel's values for a group "[ids]" (the selected node of Zadania).
+    std::function<pit::Totals(const pit::Line& group)> totals;
 
 signals:
     // A topic was opened: its name and ids; examples for the Przykłady button.
@@ -70,4 +75,5 @@ private:
     ui::BitmapButton* tabs_[3] = {};
     TopicList* lists_[3] = {};
     int tab_ = 0;
+    bool barsLive_ = false;  // the panel shows 0 % until the Zadania selection changes
 };

@@ -1,5 +1,7 @@
 #include "widgets.hpp"
 
+#include <algorithm>
+
 #include "systemfont.hpp"
 
 #include <QCursor>
@@ -56,6 +58,32 @@ void etched(QPainter& p, const QRect& r)
     p.drawRect(r.translated(1, 1));
     p.setPen(kGroove);
     p.drawRect(r);
+}
+
+void drawResultBar(QPainter& p, const QRect& window, int value)
+{
+    const QRect inner = window.adjusted(1, 1, -1, -1);
+    sunken(p, inner);
+    const int x = window.left(), y = window.top(), h = window.height();
+    // Rectangle(1, 1, right, h − 1) with the black pen and a cyan brush [obs: work/m6w].
+    const int right = std::clamp(value, 0, 100) * (window.width() - 2) / 100;
+    if (right > 1) {
+        p.fillRect(QRect(x + 1, y + 1, right - 1, h - 2), QColor(0, 255, 255));
+        p.setPen(Qt::black);
+        p.drawRect(QRect(x + 1, y + 1, right - 2, h - 3));
+        // The dark edges first, then the white ones over them. At 1 % (right = 2) the dark line
+        // lies on x = 1 and the white one on x = 2, outside the bar [obs: work/m6w/e1.png].
+        const int dark = std::max(right - 2, 1);
+        p.setPen(QColor(0, 191, 191));
+        p.drawLine(x + dark, y + 2, x + dark, y + h - 3);
+        if (dark >= 3) p.drawLine(x + 3, y + h - 3, x + dark, y + h - 3);
+        p.setPen(kWhite);
+        if (right - 2 >= 2) p.drawLine(x + 2, y + 2, x + right - 2, y + 2);
+        p.drawLine(x + 2, y + 2, x + 2, y + h - 3);
+    }
+    p.setPen(Qt::black);
+    p.setFont(font(13));
+    p.drawText(inner.translated(1, 0), Qt::AlignCenter, QString::number(value) + QStringLiteral(" %"));
 }
 
 PushButton::PushButton(const QString& text, QWidget* parent) : QPushButton(text, parent)

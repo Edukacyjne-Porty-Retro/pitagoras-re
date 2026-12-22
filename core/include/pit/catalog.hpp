@@ -67,12 +67,16 @@ public:
     // nullptr when the archive or member is missing or damaged.
     const ByteView* member(const Line& archive, const Line& name);
     Lines records(const Line& archive, const Line& name);  // empty when missing; EXF decoded
+    // The member's 1-based entry in the archive's directory, names compared without case; 0 when
+    // missing (10c0:01f4).
+    int member_index(const Line& archive, const Line& name);
     const std::string& root() const { return root_; }
 
 private:
     struct Arc {
         Bytes data;
         std::map<Line, ByteView> members;  // upper-cased name
+        std::vector<Line> order;           // upper-cased names in directory order
         bool ok{};
     };
     Arc& open(const Line& archive);

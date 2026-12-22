@@ -249,6 +249,23 @@ Rules in [catalog.md](catalog.md).
 - 1020:2d33 labels the entries: `W_EXER` (PIT.WRD record 0x28) or `Przykład`, `N`, and the level's
   `NAME.DAT` in parentheses; LB_INSERTSTRING in order.
 
+## Results [Ghidra 1000, 1018, 1020, 1028, 1030, 1090, 10a0, 10b0, 10c0]
+
+Rules in [results.md](results.md), layout in [formats.md](formats.md#student-files).
+
+- 10b0:002d saves and 10b0:0434 loads the results file; 10b0:07bd adds a finished attempt,
+  10b0:0895 builds the record. The record in memory has the file's layout shifted by 2 (+2 file,
+  +4 percent, +6 exercises, +0x15 topics, +0x19 date, +0x1f level).
+- 10c0:01f4: a member's 1-based index in an archive's directory. 10a0:0b89: topic ids of a tree
+  code from `TREE_ID.DAT`.
+- 1028:0ef1: the stem of a new student. 1018:0002: choosing a student (saves the previous one,
+  clears the session list at DS:401e, computes Przed into 3e02–3e04).
+- 1090:0ad5: totals of a group. 1090:06e0: exit summary set-up (adds the progress point).
+  1000:21e7: the Postępy command (adds the progress point).
+- 1020:0fe5: the chooser's selection, "Poprzedni wynik". 1030:697e: the exercise a file opens with.
+- 1090:1bbc paints Wyniki ogólne, 1090:43db Bieżąca sesja, 1090:3806 Postępy, 1090:4a78 the chart
+  axes, 1090:4103 the date labels; 1090:2ea6 sets Postępy's first point.
+
 ## Wine: crash after choosing a student is a Wine bug **[obs]**
 
 Under Wine 10.0 and 8.0 alike, confirming the student dialog (preset `Uczeń` or a new name)

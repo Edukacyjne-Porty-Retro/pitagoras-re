@@ -141,6 +141,13 @@ Painted details **[obs]**, in client coordinates:
 **Pomocnik**, the helper with the animation, is a separate program (`HELP.BIN`, Delphi: class
 `TForm1`, an `TAnimate` inside) at 835,30, 149 × 197. It is M6.
 
+## Results windows
+
+The exit summary, Wyniki ogólne, Bieżąca sesja and Postępy w nauce, with their geometry and bars, are
+in [results.md](results.md#windows) (window trees `work/m6w/e1.tree`, `w1.tree`, `b3.tree`,
+`c1.tree`). Menu ids: 303 Bieżąca sesja, 304 Wyniki ogólne, 311 Postępy w nauce; on the toolbar
+Zadania (x 57) opens 304, Sesja 303 and Postępy 311 **[obs]**.
+
 ## Zakres
 
 Top level at 100,100, 370 × 350 (client 364 × 318): a picture of the two scopes 80,10 180 × 60

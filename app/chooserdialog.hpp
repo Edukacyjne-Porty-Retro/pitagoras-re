@@ -4,10 +4,12 @@
 // files of one topic, a preview of one exercise's text, the previous result, OK, Anuluj, Pomoc.
 
 #include "pit/catalog.hpp"
+#include "pit/results.hpp"
 
 #include <QDialog>
 #include <QImage>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -30,6 +32,9 @@ public:
     void setPreviewIndex(int index);
     // Selects the list's row (0-based), as a click on it does (screen tests).
     void selectRow(int row);
+
+    // The student's previous result for a file ("Poprzedni wynik"), or none.
+    std::function<const pit::ResultRecord*(const pit::ChooserEntry&)> previous;
 
 protected:
     void paintEvent(QPaintEvent*) override;

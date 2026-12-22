@@ -142,6 +142,8 @@ private:
 // One of the file's exercises that has a text, at random, or the one with this 0-based index among
 // them; none when the file has no such exercise or cannot be read.
 std::optional<pit::Exercise> pickExercise(const pit::ExerciseFile& file, int index = -1);
+// The exercises pickExercise chooses from.
+int countExercises(const pit::ExerciseFile& file);
 
 class ExerciseWindow : public QWidget {
     Q_OBJECT

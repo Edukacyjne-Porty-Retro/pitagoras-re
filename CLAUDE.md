@@ -16,6 +16,7 @@ Read first:
 - [docs/answers.md](docs/answers.md): the expression evaluator and answer checking.
 - [docs/ui.md](docs/ui.md): screens and windows of the original, with their geometry.
 - [docs/catalog.md](docs/catalog.md): topic trees, the scope (Zakres) and the chooser's lists.
+- [docs/results.md](docs/results.md): student files, recorded results, totals and the Wyniki windows.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -125,6 +126,15 @@ original (`--background` picks the `*.btm` instead of a random one):
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen main --background tlopit2.btm --png work/main.png
+```
+
+A results window (`summary`, `overall`, `session`, `progress`) for a student; `--student NAME` loads
+the student from `userlist.pit` in the app's data folder (point `XDG_DATA_HOME` at a scratch folder
+holding `pitagoras-re/Pitagoras/students/` to use a test file; `tools/studentfixtures.py` writes
+made-up ones):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen overall --png work/overall.png
 ```
 
 Topics, levels and chooser lists of both scopes (compared with the Python twin by `check.sh`):

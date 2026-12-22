@@ -459,6 +459,14 @@ void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
 
 // --- ExerciseWindow ------------------------------------------------------------------------------
 
+int countExercises(const pit::ExerciseFile& file)
+{
+    int n = 0;
+    for (const auto& ex : file.exercises)
+        if (ex && ex->text && !ex->questions.empty()) ++n;
+    return n;
+}
+
 std::optional<pit::Exercise> pickExercise(const pit::ExerciseFile& file, int index)
 {
     std::vector<const pit::Exercise*> loaded;

@@ -27,6 +27,14 @@ fi
 step "unit tests"
 ctest --test-dir build --output-on-failure >work/check-ctest.log 2>&1 && ok || fail "see work/check-ctest.log"
 
+step "student files: C++ = Python"
+python3 -I tools/studentfixtures.py work/students-test \
+    && python3 -I tools/pitfmt.py dump work/students-test >work/students-py.txt \
+    && build/cli/pit-tool dump work/students-test >work/students-cpp.txt \
+    && cmp -s work/students-py.txt work/students-cpp.txt \
+    && ok "$(grep -c '^file ' work/students-cpp.txt) files, $(grep -c '^  error ' work/students-cpp.txt) cut" \
+    || fail "diff work/students-py.txt work/students-cpp.txt"
+
 if [[ -f "$PIT_DATA/Pit2000.exe" ]]; then
     step "dump: C++ = Python reference"
     python3 -I tools/pitfmt.py dump "$PIT_DATA" >work/dump-py.txt \

@@ -165,6 +165,35 @@ def dump_text(d, out):
     out.append(f"  text {esc(d)}")
 
 
+def dump_results(d, out):
+    """A student's results file (docs/formats.md#student-files), field by field."""
+    if len(d) < 2:
+        raise FormatError("record count beyond end")
+    n = u16(d, 0)
+    out.append(f"  results records={n}")
+    p = 2
+    for i in range(n):
+        if p + 29 > len(d):
+            raise FormatError(f"record {i} beyond end")
+        r = d[p:p + 29]
+        ex = ",".join(str(b) for b in r[7:22])
+        out.append(f"  record {i} file={u16(r, 0)} topics={r[2]},{r[3]},{r[4]},{r[5]} percent={r[6]} "
+                   f"exercises={ex} date={r[22]}.{r[23]}.{u16(r, 24)} time={r[26]}:{r[27]:02d} level={r[28]}")
+        p += 29
+    if p + 2 > len(d):
+        raise FormatError("point count beyond end")
+    m = u16(d, p)
+    p += 2
+    out.append(f"  progress points={m}")
+    for i in range(m):
+        if p + 5 > len(d):
+            raise FormatError(f"point {i} beyond end")
+        out.append(f"  point {i} percent={d[p]} date={d[p + 1]}.{d[p + 2]}.{u16(d, p + 3)}")
+        p += 5
+    if p < len(d):
+        out.append(f"  results trailing len={len(d) - p} fnv={fnv1a64(d[p:])}")
+
+
 def dump_bytes(d, out):
     out.append(f"  bytes {d.hex()}")
 
@@ -470,9 +499,9 @@ def dump_riff(d, out):
 
 # --- kinds ------------------------------------------------------------------------------------
 
-LINES_NAMES = {"PIT.NAM", "PIT.CNT"}
+LINES_NAMES = {"PIT.NAM", "PIT.CNT", "USERLIST.PIT"}
 TEXT_NAMES = {"BANK.CFG"}
-BYTES_NAMES = {"PIT.CFG", "PIT.WTS", "ZK.DAT"}
+BYTES_NAMES = {"PIT.CFG", "PIT.WTS", "ZK.DAT", "WPOS.DAT"}
 STRINGS_NAMES = {"PIT.LST"}
 
 
@@ -491,11 +520,13 @@ def kind_of(name: str, d: bytes, in_archive: bool) -> str:
         return "exf"
     if in_archive or up in STRINGS_NAMES:
         return "strings"
+    if len(up) >= 7 and up.startswith("USR") and up[-4:-1] == ".DT":
+        return "results"
     if up in LINES_NAMES or up.endswith(".URL"):
         return "lines"
     if up in TEXT_NAMES:
         return "text"
-    if up in BYTES_NAMES:
+    if up in BYTES_NAMES or up.endswith(".TST"):
         return "bytes"
     return "opaque"
 
@@ -520,6 +551,8 @@ def dump_file(path, d, in_archive, out):
             dump_strings(d, out, 0, b"/E/")
         elif kind == "lines":
             dump_lines(d, out)
+        elif kind == "results":
+            dump_results(d, out)
         elif kind == "text":
             dump_text(d, out)
         elif kind == "bytes":

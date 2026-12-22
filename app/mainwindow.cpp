@@ -3,13 +3,16 @@
 #include "exercisewindow.hpp"
 
 #include "chooserdialog.hpp"
+#include "resultswindows.hpp"
 #include "session.hpp"
+#include "studentstore.hpp"
 #include "studentdialog.hpp"
 #include "topicswindow.hpp"
 #include "widgets.hpp"
 #include "zakresdialog.hpp"
 
 #include <QAction>
+#include <QCloseEvent>
 #include <QDir>
 #include <QLabel>
 #include <QMenu>
@@ -34,7 +37,10 @@ const QColor kNoPicture(101, 145, 190);  // the brush 1050:0385 paints without a
 // Menu ids of PITMENU (docs/formats.md#executables).
 constexpr int kCmdZakres = 301;
 constexpr int kCmdExit = 302;
+constexpr int kCmdSession = 303;   // Wyniki → Bieżąca sesja
+constexpr int kCmdOverall = 304;   // Wyniki → Wyniki ogólne
 constexpr int kCmdStudent = 310;
+constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
 constexpr int kCmdBackground = 525;
 
 // The client area: the button face, with a white line along its top and left edges [obs].
@@ -108,7 +114,7 @@ void Background::paintEvent(QPaintEvent*)
 }
 
 MainWindow::MainWindow(Session& session, const ExeResources& res, const QString& background)
-    : session_(session), res_(res)
+    : session_(session), res_(res), store_(std::make_unique<StudentStore>(session))
 {
     const QString& folder = session.folder();
     setWindowTitle(QStringLiteral("Pitagoras"));
@@ -121,9 +127,16 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     topics_ = new TopicsWindow(session, res, background_);
     topics_->move(5, 10);
     connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
+    topics_->totals = [this](const pit::Line& group) { return store_->totals(group); };
+    store_->changed = [this] { topics_->update(); };
     buildMenu(res);
     buildToolbar(res);
     move(25, 25);
+}
+
+MainWindow::~MainWindow()
+{
+    store_->changed = nullptr;
 }
 
 void MainWindow::buildMenu(const ExeResources& res)
@@ -171,7 +184,7 @@ void MainWindow::buildToolbar(const ExeResources& res)
         int x, y, command;
     };
     static const Tool tools[] = {
-        {"33", 10, 2, 301}, {"11", 57, 2, 0},  {"17", 104, 2, 303}, {"30", 151, 2, 311}, {"34", 198, 2, 912},
+        {"33", 10, 2, 301}, {"11", 57, 2, 304},  {"17", 104, 2, 303}, {"30", 151, 2, 311}, {"34", 198, 2, 912},
         {"32", 245, 2, 370}, {"16", 292, 2, 305}, {"31", 339, 2, 306}, {"14", 386, 2, kCmdExit}, {"13", 433, 1, 307},
     };
     for (const Tool& t : tools) {
@@ -191,7 +204,17 @@ void MainWindow::buildToolbar(const ExeResources& res)
 void MainWindow::command(int id)
 {
     if (id == kCmdExit)
-        close();
+        exitProgram();
+    else if (id == kCmdSession) {
+        SessionDialog dlg(session_, *store_, this);
+        dlg.exec();
+    } else if (id == kCmdOverall) {
+        OverallDialog dlg(session_, *store_, this);
+        dlg.exec();
+    } else if (id == kCmdProgress && store_->active()) {
+        ProgressDialog dlg(*store_, res_, this);
+        dlg.exec();
+    }
     else if (id == kCmdZakres)
         openZakres();
     else if (id == kCmdStudent)
@@ -205,9 +228,38 @@ void MainWindow::command(int id)
 
 void MainWindow::chooseStudent()
 {
-    StudentDialog dlg(session_.folder(), this);
+    StudentDialog dlg(session_.folder(), *store_, this);
     if (dlg.exec() == QDialog::Accepted)
-        student_ = dlg.student();
+        setStudent(dlg.student());
+}
+
+void MainWindow::setStudent(const QString& name)
+{
+    student_ = name;
+    store_->choose(name);
+}
+
+void MainWindow::exitProgram()
+{
+    if (store_->active()) {
+        SummaryDialog dlg(session_, *store_, this);
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        store_->save();
+    }
+    leaving_ = true;
+    close();
+}
+
+void MainWindow::closeEvent(QCloseEvent* e)
+{
+    if (leaving_ || !store_->active()) {
+        store_->save();
+        e->accept();
+        return;
+    }
+    e->ignore();
+    QTimer::singleShot(0, this, &MainWindow::exitProgram);
 }
 
 void MainWindow::openZakres()
@@ -215,12 +267,14 @@ void MainWindow::openZakres()
     ZakresDialog dlg(session_.scope(), res_, this);
     if (dlg.exec() != QDialog::Accepted) return;
     session_.setScope(dlg.scope());
+    store_->scopeChanged();
     topics_->reload();
 }
 
 void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examples)
 {
     ChooserDialog dlg(session_, name, ids, examples, this);
+    dlg.previous = [this](const pit::ChooserEntry& e) { return store_->previous(e); };
     if (dlg.empty()) {
         // W_NO1 + " " + W_NO2 in a box titled W_ERR (1020:1be7).
         QMessageBox::warning(this, session_.word("W_ERR"),
@@ -233,14 +287,26 @@ void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examp
 
 ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index)
 {
-    // The exercise is picked at random again, apart from the chooser's preview (docs/re-notes.md).
+    // The exercise is chosen again, apart from the chooser's preview: the student's record of the file
+    // decides (docs/results.md#the-exercise-shown).
     std::optional<pit::Exercise> ex;
+    pit::Line codes;
+    int number = 0;
     try {
-        ex = pickExercise(pit::parse_exf(session_.data().records(entry.archive, entry.member)), index);
+        const pit::ExerciseFile file = pit::parse_exf(session_.data().records(entry.archive, entry.member));
+        codes = file.code;
+        const int count = countExercises(file);
+        if (index < 0 && count > 0)
+            index = store_->chooseExercise(entry, count) - 1;
+        ex = pickExercise(file, index);
+        number = index + 1;
     } catch (const pit::FormatError&) {
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
+    connect(w, &ExerciseWindow::finished, this, [this, entry, number, codes](pit::ExerciseEnd, int percent) {
+        store_->record(entry, number, percent, codes);
+    });
     w->setAttribute(Qt::WA_DeleteOnClose);
     // At 335,115 on the screen while the main window is at 25,25 [obs].
     w->move(pos() + QPoint(310, 90));

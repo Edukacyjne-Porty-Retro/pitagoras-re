@@ -281,6 +281,89 @@ int x87_percent(int earned, int total)
     return static_cast<int>(round_int(m2, e2));
 }
 
+namespace {
+
+// An 8087 value m * 2^e with a 64-bit significand (top bit set), or zero when m is 0.
+struct Ext {
+    std::uint64_t m{};
+    int e{};
+};
+
+Ext ext_int(long long v)
+{
+    if (v <= 0)
+        return {};
+    Ext x{static_cast<std::uint64_t>(v), 0};
+    while (!(x.m >> 63)) {
+        x.m <<= 1;
+        --x.e;
+    }
+    return x;
+}
+
+// FDIV: the quotient to 66 bits plus sticky, rounded to 64 bits, nearest even.
+Ext ext_div(Ext a, Ext b)
+{
+    if (a.m == 0 || b.m == 0)
+        return {};
+    const std::uint64_t den = b.m;
+    std::uint64_t r = a.m;
+    bool c = false;
+    int e = a.e - b.e;
+    if (r < den) {
+        c = (r >> 63) != 0;
+        r <<= 1;
+        --e;
+    }
+    auto step = [&] {
+        bool bit = false;
+        if (c || r >= den) {
+            r -= den;
+            bit = true;
+        }
+        c = (r >> 63) != 0;
+        r <<= 1;
+        return bit;
+    };
+    std::uint64_t q = 0;
+    for (int i = 0; i < 64; ++i)
+        q = (q << 1) | (step() ? 1u : 0u);
+    std::uint64_t extra = 0;
+    for (int i = 0; i < 2; ++i)
+        extra = (extra << 1) | (step() ? 1u : 0u);
+    if ((c || r != 0) && (extra & 1) == 0)
+        extra |= 1;
+    int e1 = e - 63 - 2;
+    const std::uint64_t m = round64(q >> 62, (q << 2) | extra, 66, e1);
+    return {m, e1};
+}
+
+// FMUL: the 128-bit product rounded to 64 bits, nearest even.
+Ext ext_mul(Ext a, Ext b)
+{
+    if (a.m == 0 || b.m == 0)
+        return {};
+    const std::uint64_t al = a.m & 0xFFFFFFFFu, ah = a.m >> 32, bl = b.m & 0xFFFFFFFFu, bh = b.m >> 32;
+    const std::uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
+    const std::uint64_t mid = (ll >> 32) + (lh & 0xFFFFFFFFu) + (hl & 0xFFFFFFFFu);
+    const std::uint64_t lo = (mid << 32) | (ll & 0xFFFFFFFFu);
+    const std::uint64_t hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+    const int bits = (hi >> 63) ? 128 : 127;
+    int e = a.e + b.e;
+    const std::uint64_t m = round64(hi, lo, bits, e);
+    return {m, e};
+}
+
+}  // namespace
+
+int x87_progress(int solved, int score)
+{
+    // FILD solved, FDIV 100.0, FILD score, FDIV 100.0, FMULP, FMUL 100.0, FISTP (1090:0ad5)
+    const Ext hundred = ext_int(100);
+    const Ext p = ext_mul(ext_mul(ext_div(ext_int(solved), hundred), ext_div(ext_int(score), hundred)), hundred);
+    return p.m == 0 ? 0 : static_cast<int>(round_int(p.m, p.e));
+}
+
 int ExerciseScore::percent(ExerciseEnd end) const
 {
     // FILD, FILD, FDIVP, FMUL by the single 100.0, FISTP: 8087 precision 64 bits, nearest even.

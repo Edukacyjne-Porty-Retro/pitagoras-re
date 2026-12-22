@@ -61,6 +61,7 @@ void TopicList::setCurrent(int row)
     if (current_ < sb->value()) sb->setValue(current_);
     if (current_ >= sb->value() + visible) sb->setValue(current_ - visible + 1);
     viewport()->update();
+    emit currentChanged(current_);
 }
 
 void TopicList::updateScroll()
@@ -165,6 +166,10 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
         tabs_[t]->move(c + QPoint(2 + 125 * t, 22));
         connect(tabs_[t], &QAbstractButton::clicked, this, [this, t] { showTab(t); });
         lists_[t] = new TopicList(res, this);
+        connect(lists_[t], &TopicList::currentChanged, this, [this, t] {
+            if (t == 0) barsLive_ = true;
+            update();
+        });
         lists_[t]->setGeometry(kListRect.translated(c));
         lists_[t]->setVisible(t == 0);
         connect(lists_[t], &TopicList::activated, this, [this, t](int row) { open(t, row, false); });
@@ -181,6 +186,7 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
 void TopicsWindow::reload()
 {
     lists_[0]->setNodes(pit::parse_tree(session_.bankRecords("MTREE.DAT")));
+    barsLive_ = false;
     lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
     // The Testy tab lists the tests (M6).
 }
@@ -240,16 +246,24 @@ void TopicsWindow::paintEvent(QPaintEvent*)
     p.setPen(ui::kGroove);
     p.drawLine(3, 512, 495, 512);
     p.drawLine(495, 449, 495, 512);
-    const struct {
+    struct {
         const char* title;
         int x;
-    } bars[] = {{"Rozwiązane", 12}, {"Wynik", 162}};
+        int value;
+    } bars[] = {{"Rozwiązane", 12, 0}, {"Wynik", 162, 0}};
+    // The selected node of the Zadania tree (1090:0ad5 on its ids). At start the panel shows 0 %
+    // although ALGEBRA, selected, has results [obs: work/m6w/e1.png, c1.png]; the first change of
+    // selection fills it [obs: b3.png, Funkcje 22 % and 57 %].
+    const TopicList* zad = lists_[0];
+    if (totals && barsLive_ && zad->current() >= 0 && zad->current() < static_cast<int>(zad->nodes().size())) {
+        const pit::Totals t = totals("[" + zad->nodes()[static_cast<std::size_t>(zad->current())].ids + "]");
+        bars[0].value = t.solved;
+        bars[1].value = t.score;
+    }
     for (const auto& b : bars) {
         p.setPen(QColor(255, 0, 0));
+        p.setFont(ui::font(13));
         textAt(p, b.x + 1, 462, QString::fromUtf8(b.title));
-        const QRect bar(b.x + 2, 480, 100, 18);
-        ui::sunken(p, bar);
-        p.setPen(Qt::black);
-        p.drawText(bar.translated(1, 0), Qt::AlignCenter, QStringLiteral("0 %"));
+        ui::drawResultBar(p, QRect(b.x + 1, 479, 102, 20), b.value);
     }
 }

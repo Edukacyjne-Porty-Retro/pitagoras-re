@@ -3,6 +3,7 @@
 #include "widgets.hpp"
 
 #include "exeresources.hpp"
+#include "studentstore.hpp"
 
 #include "pit/bytes.hpp"
 
@@ -11,7 +12,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
-#include <QSettings>
 
 namespace {
 
@@ -35,7 +35,8 @@ QString defaultName(const QString& folder)
 
 }  // namespace
 
-StudentDialog::StudentDialog(const QString& folder, QWidget* parent) : QDialog(parent)
+StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget* parent)
+    : QDialog(parent), store_(store)
 {
     setWindowTitle(QStringLiteral("Wybór ucznia"));
     setFixedSize(kWidth, kHeight);
@@ -52,7 +53,7 @@ StudentDialog::StudentDialog(const QString& folder, QWidget* parent) : QDialog(p
     edit_->selectAll();
     list_ = new QListWidget(this);
     list_->setGeometry(30, 80, 255, 68);
-    list_->addItems(QSettings().value(QStringLiteral("students")).toStringList());
+    list_->addItems(store.names());
     connect(list_, &QListWidget::currentTextChanged, edit_, &QLineEdit::setText);
     connect(list_, &QListWidget::itemDoubleClicked, this, &StudentDialog::accept);
 
@@ -74,23 +75,13 @@ void StudentDialog::accept()
     const QString name = edit_->text().trimmed();
     if (name.isEmpty())
         return;
-    if (list_->findItems(name, Qt::MatchExactly).isEmpty())
-        list_->addItem(name);
-    save();
     student_ = name;
     QDialog::accept();
 }
 
 void StudentDialog::removeSelected()
 {
+    if (QListWidgetItem* it = list_->currentItem())
+        store_.removeStudent(it->text());
     delete list_->takeItem(list_->currentRow());
-    save();
-}
-
-void StudentDialog::save() const
-{
-    QStringList names;
-    for (int i = 0; i < list_->count(); ++i)
-        names << list_->item(i)->text();
-    QSettings().setValue(QStringLiteral("students"), names);
 }

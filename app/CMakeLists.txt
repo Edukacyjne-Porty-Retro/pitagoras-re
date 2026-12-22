@@ -11,8 +11,12 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     main.cpp
     mainwindow.cpp
     mainwindow.hpp
+    resultswindows.cpp
+    resultswindows.hpp
     session.cpp
     session.hpp
+    studentstore.cpp
+    studentstore.hpp
     studentdialog.cpp
     systemfont.cpp
     systemfont.hpp

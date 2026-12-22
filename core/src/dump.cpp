@@ -94,16 +94,56 @@ std::string kind_of(const std::string& name, ByteView d, bool in_archive)
         return "exf";
     if (in_archive || up == "PIT.LST")
         return "strings";
-    if (up == "PIT.NAM" || up == "PIT.CNT" || ends_with(up, ".URL"))
+    if (up.size() >= 7 && up.compare(0, 3, "USR") == 0 && up.compare(up.size() - 4, 3, ".DT") == 0)
+        return "results";
+    if (up == "PIT.NAM" || up == "PIT.CNT" || up == "USERLIST.PIT" || ends_with(up, ".URL"))
         return "lines";
     if (up == "BANK.CFG")
         return "text";
-    if (up == "PIT.CFG" || up == "PIT.WTS" || up == "ZK.DAT")
+    if (up == "PIT.CFG" || up == "PIT.WTS" || up == "ZK.DAT" || up == "WPOS.DAT" || ends_with(up, ".TST"))
         return "bytes";
     return "opaque";
 }
 
 // --- per kind -----------------------------------------------------------------------------------
+
+// A student's results file (docs/formats.md#student-files), field by field so that a cut file
+// still shows what it holds.
+void dump_results(ByteView d, std::string& out)
+{
+    if (d.size() < 2)
+        throw FormatError("record count beyond end");
+    const std::size_t n = read_u16(d, 0);
+    line(out, "  results records=" + unum(n));
+    std::size_t p = 2;
+    for (std::size_t i = 0; i < n; ++i, p += 29) {
+        if (p + 29 > d.size())
+            throw FormatError("record " + unum(i) + " beyond end");
+        const ByteView r = d.subspan(p, 29);
+        std::string ex;
+        for (std::size_t k = 0; k < 15; ++k)
+            ex += (k ? "," : "") + unum(r[7 + k]);
+        const unsigned minute = r[27];
+        line(out, "  record " + unum(i) + " file=" + unum(read_u16(r, 0)) + " topics=" + unum(r[2]) + ","
+                      + unum(r[3]) + "," + unum(r[4]) + "," + unum(r[5]) + " percent=" + unum(r[6])
+                      + " exercises=" + ex + " date=" + unum(r[22]) + "." + unum(r[23]) + "."
+                      + unum(read_u16(r, 24)) + " time=" + unum(r[26]) + ":" + (minute < 10 ? "0" : "")
+                      + unum(minute) + " level=" + unum(r[28]));
+    }
+    if (p + 2 > d.size())
+        throw FormatError("point count beyond end");
+    const std::size_t m = read_u16(d, p);
+    p += 2;
+    line(out, "  progress points=" + unum(m));
+    for (std::size_t i = 0; i < m; ++i, p += 5) {
+        if (p + 5 > d.size())
+            throw FormatError("point " + unum(i) + " beyond end");
+        line(out, "  point " + unum(i) + " percent=" + unum(d[p]) + " date=" + unum(d[p + 1]) + "."
+                      + unum(d[p + 2]) + "." + unum(read_u16(d, p + 3)));
+    }
+    if (p < d.size())
+        line(out, "  results trailing len=" + unum(d.size() - p) + " fnv=" + fnv1a64_hex(d.subspan(p)));
+}
 
 struct Member {
     std::string path;
@@ -429,6 +469,8 @@ void dump_file(const std::string& path, ByteView d, bool in_archive, std::string
             dump_strings(d, out, 0, "/E/");
         else if (kind == "lines")
             dump_lines(d, out);
+        else if (kind == "results")
+            dump_results(d, out);
         else if (kind == "text")
             line(out, "  text " + dump_quote(d));
         else if (kind == "bytes")

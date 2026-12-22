@@ -166,8 +166,14 @@ void ChooserDialog::paintEvent(QPaintEvent*)
 
     p.setPen(Qt::black);
     p.drawText(185, 250 + 10, QStringLiteral("Poprzedni wynik:"));
-    const QRect bar = kBar.adjusted(1, 1, -1, -1);
-    ui::sunken(p, bar);
-    p.setPen(Qt::black);
-    p.drawText(bar.translated(1, 0), Qt::AlignCenter, QStringLiteral("0 %"));  // results are M6
+    // The newest record of the selected file, with its date and time at (380, 298) (1020:0fe5).
+    const int row = list_->currentRow();
+    const pit::ResultRecord* prev =
+        previous && row >= 0 && row < static_cast<int>(entries_.size()) ? previous(entries_[static_cast<std::size_t>(row)]) : nullptr;
+    ui::drawResultBar(p, kBar, prev ? prev->percent : 0);
+    if (prev) {
+        p.setPen(Qt::black);
+        p.setFont(ui::font(13));
+        p.drawText(380, 298 + 3 + 10, QString::fromStdString(pit::result_date_time(*prev)));
+    }
 }

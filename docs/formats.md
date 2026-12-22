@@ -149,6 +149,46 @@ bytes in the others). **[data]**
 | `ZK.DAT` | 11 bytes `01` | the *Zakres* dialog: the scope (1 basic, 2 advanced), then ten check boxes, five per scope ([catalog.md](catalog.md#zakres)) **[code 1010:00c5, 1010:029a]** |
 | `PIT.LST` | short strings `E`, `pit-p5.res`, … `E`, `pit-pe.res`, `/E/` | the active levels: `E` + archive per level, written by *Zakres* ([catalog.md](catalog.md#zakres)) **[code 10a0:0441]** |
 
+## Student files
+
+Written by the original into its folder; none is in an installed copy. The port keeps its own copies
+under `QStandardPaths::AppDataLocation/students`, in the same formats. The rules that read and
+write them are in [results.md](results.md) **[obs: work/m6r, work/m6w; code 10b0:002d (save),
+10b0:0434 (load)]**.
+
+| File | When | Contents |
+|---|---|---|
+| `userlist.pit` | on choosing a new student | a text line per student: name, `\|`, file stem (`Uczeń\|usr0001`, CR LF, CP1250) |
+| `usrNNNN` + `EXT.DAT` record 0 | on switching student and on exit, when there are records | results, below; `.DT2` for `PIT-L.BNK`, `.DT1` for `PIT-P.BNK` **[data]** |
+| `usrNNNN.tst` | on exit | `00 00`; test results (M6 slice 2) **[unconfirmed]** |
+| `wpos.dat` | on choosing the student, again on exit | 36 bytes, 18 words; window positions **[unconfirmed]** (Opcje → Standardowe ustawienia okien) |
+
+**Results file**, little-endian **[code 10b0:002d; obs: a crafted file round-tripped byte for
+byte]**:
+
+| Field | Size | Meaning |
+|---|---|---|
+| N | 2 | record count |
+| records | 29 each | one per exercise file tried, oldest first |
+| · file | 2 | 1-based entry of the exercise file in its archive's directory |
+| · topics | 4 | topic ids from the file's tree code via `TREE_ID.DAT`, 0 = none |
+| · percent | 1 | the latest attempt's score |
+| · exercises | 15 | latest score per exercise of the file, 200 = not done |
+| · day, month | 1 each | date of the latest attempt |
+| · year | 2 | |
+| · hour, minute | 1 each | |
+| · level | 1 | the level's code: record 0 of its `LIST.DAT` (81 `PIT-L1` … 85 `PIT-LM`) |
+| M | 2 | progress point count |
+| points | 5 each | percent (1), day (1), month (1), year (2) |
+
+In the dump (kind `results`, for `USR*.DT?`): `results records=N`, then per record
+`record i file= topics=a,b,c,d percent= exercises=` with the 15 values, `date=d.m.y time=h:mm
+level=`; `progress points=M`, `point i percent= date=`; bytes after the last point give
+`results trailing len= fnv=`. A cut file prints what was read and one of the errors `record count
+beyond end`, `record i beyond end`, `point count beyond end`, `point i beyond end`.
+`USERLIST.PIT` is dumped as lines, `WPOS.DAT` and `*.TST` as bytes. `tools/studentfixtures.py` writes
+made-up files (and every cut of one) for `tools/check.sh`.
+
 ## Executables
 
 Every file starting with `MZ` is an executable. The 32-bit offset at 0x3c points to the new header,

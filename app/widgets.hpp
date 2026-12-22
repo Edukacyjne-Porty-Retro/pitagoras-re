@@ -41,6 +41,11 @@ void sunken(QPainter& p, const QRect& r, const QColor& dark = kGroove);
 // An etched rectangle: a 120 rectangle at r and a white one 1 pixel lower right.
 void etched(QPainter& p, const QRect& r);
 
+// A result bar as the original's bar windows draw it (docs/results.md#bars): `window` is the bar's
+// child window; a sunken edge on its outer pixels, a cyan block value × (width − 2) / 100 wide with a
+// black outline, a white top-left and a darker bottom-right line inside, and "N %" centred.
+void drawResultBar(QPainter& p, const QRect& window, int value);
+
 // A text button (OK, Anuluj, Pomoc, Usuń, Wskazówka): a standard Windows button in the original, so
 // the platform's own Qt button here, with its caption in the System font (systemfont.hpp) as
 // Win16 draws it in a button that was given no font (docs/ui.md#standard-controls).

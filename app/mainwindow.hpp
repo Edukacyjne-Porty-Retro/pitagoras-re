@@ -9,6 +9,8 @@
 #include <QAbstractButton>
 #include <QImage>
 #include <QMainWindow>
+
+#include <memory>
 #include <QWidget>
 
 // The work area below the toolbar: a *.btm picture from the data folder, stretched to the window's
@@ -31,27 +33,37 @@ private:
 
 class ExerciseWindow;
 class Session;
+class StudentStore;
 class TopicsWindow;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     MainWindow(Session& session, const ExeResources& res, const QString& background = {});
+    ~MainWindow() override;
 
     TopicsWindow* topics() const { return topics_; }
 
     // The student chosen in "Wybór ucznia"; empty before.
     QString student() const { return student_; }
+    StudentStore& store() { return *store_; }
+    // Chooses a student as OK in "Wybór ucznia" does.
+    void setStudent(const QString& name);
 
 public slots:
     void chooseStudent();
     void openZakres();
     void openTopic(const QString& name, const pit::Line& ids, bool examples);
+    // Plik → Wyjście: the summary with a student, then quit on OK.
+    void exitProgram();
 
 public:
     // Opens an exercise of the chosen file: at random, or the one with this 0-based index among those
     // with a text. Null when the file has none.
     ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1);
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
 
 private:
     void buildMenu(const ExeResources& res);
@@ -61,6 +73,8 @@ private:
     Session& session_;
     const ExeResources& res_;
     QString student_;
+    std::unique_ptr<StudentStore> store_;
+    bool leaving_ = false;
     Background* background_ = nullptr;
     TopicsWindow* topics_ = nullptr;
 };

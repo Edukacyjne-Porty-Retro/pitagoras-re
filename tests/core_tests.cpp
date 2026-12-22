@@ -14,11 +14,13 @@
 #include <cmath>
 #include "pit/mathlayout.hpp"
 #include "pit/picture.hpp"
+#include "pit/results.hpp"
 #include "pit/riff.hpp"
 #include "pit/scoring.hpp"
 #include "pit/strings.hpp"
 #include "pit/version.hpp"
 
+#include <cfloat>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -653,6 +655,137 @@ void test_answer_field()
     check(f.text().size() < 70, "field: keys that would not fit are refused");
 }
 
+void test_results()
+{
+    pit::StudentResults r;
+    pit::ResultRecord a;
+    a.file = 25;
+    a.topics = {11, 0, 0, 0};
+    a.percent = 70;
+    a.day = 20;
+    a.month = 12;
+    a.year = 2026;
+    a.hour = 10;
+    a.minute = 5;
+    a.level = 81;
+    pit::record_result(r.records, a, 1);
+    check(r.records.size() == 1 && r.records[0].exercises[0] == 70 && r.records[0].exercises[1] == 200,
+          "record_result sets the exercise's score, the others not done");
+    pit::ResultRecord b = a;
+    b.file = 19;
+    b.percent = 45;
+    pit::record_result(r.records, b, 1);
+    b.percent = 30;
+    pit::record_result(r.records, b, 2);
+    check(r.records.size() == 2 && r.records[1].file == 19 && r.records[1].exercises[0] == 45
+              && r.records[1].exercises[1] == 30 && r.records[1].percent == 30,
+          "record_result replaces the file's record and keeps its scores");
+    pit::ResultRecord c = a;
+    c.level = 82;
+    pit::record_result(r.records, c, 3);
+    check(r.records.size() == 3 && r.records[2].exercises[0] == 200 && r.records[2].exercises[2] == 70,
+          "the key is the file and the level");
+    pit::add_progress(r.progress, {20, 10, 12, 2026});
+    pit::add_progress(r.progress, {1, 22, 12, 2026});
+    pit::add_progress(r.progress, {5, 22, 12, 2026});
+    check(r.progress.size() == 2 && r.progress[1].percent == 1, "one progress point per date, the first stays");
+
+    const pit::Bytes bytes = pit::write_results(r);
+    check(bytes.size() == 2 + 3 * 29 + 2 + 2 * 5, "results file size");
+    const pit::StudentResults back = pit::parse_results(pit::ByteView(bytes.data(), bytes.size()));
+    check(pit::write_results(back) == bytes && back.records[1].exercises[1] == 30 && back.progress[0].year == 2026,
+          "results round trip");
+    std::string err;
+    const pit::StudentResults cut = pit::parse_results_partial(pit::ByteView(bytes.data(), 40), &err);
+    check(cut.records.size() == 1 && !err.empty(), "a cut file keeps the whole records");
+
+    // The values the original shows for these records (work/m6w, obs): Funkcje 22 % and 57 %.
+    pit::LevelInfo lv;
+    lv.codes = {"81"};
+    lv.count[11] = 9;
+    lv.count[29] = 8;
+    std::vector<pit::ResultRecord> recs;
+    pit::ResultRecord x = a;
+    pit::record_result(recs, x, 1);
+    x.file = 19;
+    x.percent = 45;
+    pit::record_result(recs, x, 1);
+    x.file = 4;
+    x.topics = {29, 0, 0, 0};
+    x.percent = 100;
+    pit::record_result(recs, x, 1);
+    const pit::Totals f = pit::totals(recs, "[11]", lv);
+    check(f.solved == 22 && f.score == 57 && f.progress == 13, "Funkcje: 2 of 9 files, (70 + 45) / 2 truncated");
+    const pit::Totals g = pit::totals(recs, "\"Geometria\" [29,30]", lv);
+    check(g.solved == 12 && g.score == 100, "a group record's ids; 1 of 8 is 12.5, ties to even");
+    lv.codes = {"82"};
+    check(pit::totals(recs, "[11]", lv).solved == 0, "records of levels switched off do not count");
+    lv.codes = {"81"};
+    check(pit::session_scores(recs, "[11]", lv) == std::vector<int>{70, 45}, "session chart values");
+    check(pit::session_step(2) == 500 && pit::session_step(9) == 62 && pit::session_step(4) == 167,
+          "session chart step, 62.5 to even");
+    check(pit::group_ids("\"Algebra\"  [10,11,12,13]") == "10,11,12,13" && pit::group_name("\"Algebra\" [10]") == "Algebra",
+          "group record parts");
+
+    // the exercise shown when a file is opened
+    auto first = [](int) { return 0; };
+    auto last = [](int n) { return n - 1; };
+    std::vector<pit::ResultRecord> e;
+    check(pit::choose_exercise(e, 3, "81", 4, last) == 4, "no record: random");
+    pit::ResultRecord y = a;
+    y.file = 3;
+    y.percent = 50;
+    pit::record_result(e, y, 2);
+    check(pit::choose_exercise(e, 3, "81", 4, first) == 1 && pit::choose_exercise(e, 3, "81", 4, last) == 4,
+          "exercises not done first");
+    for (int k : {1, 3, 4}) {
+        y.percent = static_cast<std::uint8_t>(60 + k);
+        pit::record_result(e, y, k);
+    }
+    check(pit::choose_exercise(e, 3, "81", 4, last) == 2, "all done: the lowest score");
+    for (int k : {1, 2, 3, 4}) {
+        y.percent = 80;
+        pit::record_result(e, y, k);
+    }
+    check(pit::choose_exercise(e, 3, "81", 4, last) == 4, "all equal: random");
+    check(pit::choose_exercise(e, 3, "82", 4, first) == 1, "another level: random");
+
+    const std::vector<pit::Line> on = {"81"}, off = {"82"};
+    check(pit::previous_result(recs, 19, on) && pit::previous_result(recs, 19, on)->percent == 45
+              && !pit::previous_result(recs, 7, on) && !pit::previous_result(recs, 19, off),
+          "previous result by file, of a level switched on");
+    check(pit::result_date_time(a) == "20.12.2026, 10:05", "date and time as the chooser shows them");
+
+    const pit::Lines tree = {"1lrz = 10", "1fwl = 11", "2ukl = 12", "1ukl = 12", "/E/"};
+    check(pit::topic_ids("1fwl", tree) == std::array<std::uint8_t, 4>{11, 0, 0, 0}, "topic of a tree code");
+    check(pit::topic_ids(" 1UKL", tree) == std::array<std::uint8_t, 4>{12, 0, 0, 0}, "codes without case and spaces");
+    check(pit::topic_ids("1fwl,1lrz", tree)[1] == 0, "a second code starts at its comma and never matches");
+
+    const std::vector<pit::StudentEntry> users = {{"Uczeń", "usr0001"}, {"Ala", "usr0002"}};
+    const pit::Bytes ul = pit::write_userlist(users);
+    const auto ub = pit::parse_userlist(pit::ByteView(ul.data(), ul.size()));
+    check(ub.size() == 2 && ub[1].name == "Ala" && ub[1].stem == "usr0002", "userlist round trip");
+    check(pit::new_student_stem([](const pit::Line& s) { return s == "usr0001"; }) == "usr0002", "new student stem");
+
+    check(pit::x87_progress(22, 57) == 13 && pit::x87_progress(1, 71) == 1 && pit::x87_progress(0, 50) == 0
+              && pit::x87_progress(100, 100) == 100,
+          "progress percentages");
+#if (defined(__x86_64__) || defined(__i386__)) && LDBL_MANT_DIG == 64
+    // The host's 80-bit long double does what the 8087 does: compare every case.
+    int bad = 0;
+    for (int sv = 0; sv <= 100; ++sv)
+        for (int wv = 0; wv <= 100; ++wv) {
+            volatile long double q1 = static_cast<long double>(sv) / 100.0L;
+            volatile long double q2 = static_cast<long double>(wv) / 100.0L;
+            volatile long double p = q1 * q2;
+            volatile long double v = p * 100.0L;
+            if (pit::x87_progress(sv, wv) != static_cast<int>(std::nearbyint(static_cast<long double>(v))))
+                ++bad;
+        }
+    check(bad == 0, "x87_progress agrees with the host's 80-bit arithmetic");
+#endif
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -669,6 +802,7 @@ int main()
     test_answers();
     test_scoring();
     test_answer_field();
+    test_results();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

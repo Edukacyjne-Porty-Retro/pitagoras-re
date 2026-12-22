@@ -82,6 +82,9 @@ HintPaging hint_paging(const std::vector<std::string>& help);
 // significand, the result to the nearest integer, ties to even. 0 when either is 0 or below.
 int x87_percent(int earned, int total);
 
+// Round(solved / 100 * score / 100 * 100), each step as the 8087 computes it (1090:0ad5).
+int x87_progress(int solved, int score);
+
 // A markup number as the loader stores it in a byte: Val, low 8 bits, 0 when Val fails.
 int markup_byte(const std::string& line);
 
