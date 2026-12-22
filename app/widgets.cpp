@@ -1,6 +1,11 @@
 #include "widgets.hpp"
 
+#include "systemfont.hpp"
+
 #include <QCursor>
+#include <QIcon>
+#include <QStyleOptionButton>
+#include <QStylePainter>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QPainter>
@@ -53,27 +58,35 @@ void etched(QPainter& p, const QRect& r)
     p.drawRect(r);
 }
 
-PushButton::PushButton(const QString& text, QWidget* parent) : QAbstractButton(parent)
+PushButton::PushButton(const QString& text, QWidget* parent) : QPushButton(text, parent)
 {
-    setText(text);
-    setFont(ui::font(13, true));
     setFocusPolicy(Qt::StrongFocus);
+}
+
+QSize PushButton::sizeHint() const
+{
+    const SystemFont& f = SystemFont::instance();
+    return QSize(f.width(text()) + 24, f.height() + 10);
 }
 
 void PushButton::paintEvent(QPaintEvent*)
 {
-    QPainter p(this);
-    const QRect r = rect();
-    p.fillRect(r, kButton);
-    if (isDown()) {
-        lines(p, r, kDark, kWhite);
-        lines(p, r.adjusted(1, 1, -1, -1), kShadow, kLight);
-    } else {
-        lines(p, r, kWhite, kDark);
-        lines(p, r.adjusted(1, 1, -1, -1), kLight, kShadow);
+    // The style's own button without its label, then the caption centred in the System font.
+    QStylePainter p(this);
+    QStyleOptionButton opt;
+    initStyleOption(&opt);
+    opt.text.clear();
+    opt.icon = QIcon();
+    p.drawControl(QStyle::CE_PushButton, opt);
+    const SystemFont& f = SystemFont::instance();
+    const QRect r = style()->subElementRect(QStyle::SE_PushButtonContents, &opt, this);
+    int x = r.left() + (r.width() - f.width(text())) / 2;
+    int y = r.top() + (r.height() - f.height()) / 2;
+    if (isDown() || isChecked()) {
+        x += style()->pixelMetric(QStyle::PM_ButtonShiftHorizontal, &opt, this);
+        y += style()->pixelMetric(QStyle::PM_ButtonShiftVertical, &opt, this);
     }
-    p.setPen(isEnabled() ? Qt::black : kShadow);
-    p.drawText(r.translated(isDown() ? 1 : 0, isDown() ? 1 : 0), Qt::AlignCenter, text());
+    f.draw(p, x, y, text(), palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText));
 }
 
 BitmapButton::BitmapButton(QImage up, QImage down, QWidget* parent, QColor border)

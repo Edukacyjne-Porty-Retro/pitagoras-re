@@ -27,6 +27,7 @@ markup); change both together and keep `tools/check.sh` green (identical dumps, 
 - `app/`: Qt 6 Widgets front end.
 - `tests/`: CTest tests.
 - `tools/`: Python reference readers and the Wine harness. Run Python with `-I`.
+- `third_party/wine-fonts/`: Wine's System font (LGPL-2.1-or-later) with its source, built into the app.
 - `Pitagoras 2000/`: the user's installed copy of the original (git-ignored, read only).
 - `work/`: Ghidra project, Wine prefix, traces, screenshots (git-ignored).
 
@@ -185,7 +186,8 @@ textbook topic, `tools/wine/steps/exercise.steps` an exercise, `tools/wine/steps
 exercise's picture pane, `tools/wine/steps/answer.steps` two wrong answers (`move X Y` parks the pointer; keys go to the window under it, or to the one
 pinned with `focus`). The image patches Wine's 16-bit USER (`tools/wine/patches/`) so that choosing a
 student no longer crashes and windows shown with `SetWindowPos` keep their size (`docs/re-notes.md`). Set `PIT_FONTS` to a folder with your own Arial for faithful text widths;
-`PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix.
+`PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix; `PIT_WINE_THEME=classic` turns Wine's
+visual theme off (`docs/ui.md#standard-controls`).
 
 `tree` needs `work/wndtree.exe`, built once with the host's MinGW; `tools/wndtree.py` prints a recorded
 tree with rectangles relative to each parent (`docs/ui.md`):

@@ -5,6 +5,7 @@
 // may replace some of them.
 
 #include <QAbstractButton>
+#include <QPushButton>
 #include <QColor>
 #include <QFont>
 #include <QImage>
@@ -40,12 +41,14 @@ void sunken(QPainter& p, const QRect& r, const QColor& dark = kGroove);
 // An etched rectangle: a 120 rectangle at r and a white one 1 pixel lower right.
 void etched(QPainter& p, const QRect& r);
 
-// A push button as the original's are drawn: 255 and 227 at top-left, 166 and 106 at
-// bottom-right, filled with 245, bold black text.
-class PushButton : public QAbstractButton {
+// A text button (OK, Anuluj, Pomoc, Usuń, Wskazówka): a standard Windows button in the original, so
+// the platform's own Qt button here, with its caption in the System font (systemfont.hpp) as
+// Win16 draws it in a button that was given no font (docs/ui.md#standard-controls).
+class PushButton : public QPushButton {
     Q_OBJECT
 public:
     PushButton(const QString& text, QWidget* parent);
+    QSize sizeHint() const override;
 
 protected:
     void paintEvent(QPaintEvent*) override;

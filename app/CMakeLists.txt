@@ -14,6 +14,8 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     session.cpp
     session.hpp
     studentdialog.cpp
+    systemfont.cpp
+    systemfont.hpp
     studentdialog.hpp
     topicswindow.cpp
     topicswindow.hpp
@@ -25,6 +27,12 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     pagelayout.hpp
     pagepainter.cpp
     pagepainter.hpp
+)
+# Wine's System font for code page 1250 (LGPL-2.1-or-later; source and licence beside it).
+qt_add_resources(pitagoras fonts
+    PREFIX /fonts
+    BASE ${PROJECT_SOURCE_DIR}/third_party/wine-fonts
+    FILES ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/vgasyse.fon
 )
 target_link_libraries(pitagoras PRIVATE pit_core Qt6::Core Qt6::Gui Qt6::Widgets)
 

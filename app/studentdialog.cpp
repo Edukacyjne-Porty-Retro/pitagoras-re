@@ -1,5 +1,7 @@
 #include "studentdialog.hpp"
 
+#include "widgets.hpp"
+
 #include "exeresources.hpp"
 
 #include "pit/bytes.hpp"
@@ -55,7 +57,7 @@ StudentDialog::StudentDialog(const QString& folder, QWidget* parent) : QDialog(p
     connect(list_, &QListWidget::itemDoubleClicked, this, &StudentDialog::accept);
 
     auto button = [this](const QString& text, int x) {
-        auto* b = new QPushButton(text, this);
+        auto* b = new ui::PushButton(text, this);
         b->setGeometry(x, 170, 80, 26);
         return b;
     };

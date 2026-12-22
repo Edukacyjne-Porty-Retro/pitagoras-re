@@ -41,7 +41,8 @@ Window styles are hexadecimal Win16 styles.
   below that (the picture pane draws from *y* = 30).
 - **Bitmap buttons** (toolbars, the answer window's keys): child windows with style 50800000 (a
   1-pixel border), so the bitmap area is the button less 2 pixels.
-- **Text buttons** (OK, Anuluj, Pomoc, Usuń, Wskazówka) are of the class `Button` (BWCC look, slice 6).
+- **Text buttons** (OK, Anuluj, Pomoc, Usuń, Wskazówka) are of the standard class `Button`
+  ([standard controls](#standard-controls)).
 
 ## The first screen
 
@@ -90,6 +91,24 @@ places **[unconfirmed]**.
 
 The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control.
 
+## Standard controls
+
+The EXE uses no BWCC: it neither imports nor loads BWCC.DLL, and the `BorBtn`, `BorDlg`, … class names
+occur only in the library dialog resources **[data]**. Its own windows use the standard controls
+(`Button`, `ListBox`, scroll bars, menus, `MessageBox`), so on a real system they look like the
+system's. Wine draws them with its own look: by default its "Light" theme (flat scroll bars with
+chevron arrows), and even with the theme off (`PIT_WINE_THEME=classic`, `tools/wine/setup.sh`) its
+own colours for buttons (bevel 255, 227 at the top left, 166, 106 at the bottom right, fill 245)
+**[obs: work/m6s]**, which no Windows 9x scheme used.
+
+By the owner's decision the port shows the platform's own Qt controls for these, and keeps faithful
+only what the program paints itself. A push button gets no font from the program, so Win16 draws its
+caption in the System font **[unconfirmed: no WM_SETFONT to buttons was looked for]**; Linux and
+macOS have none, so the port bundles Wine's free System font for code page 1250
+(`third_party/wine-fonts/vgasyse.fon`, 16 pixels, average width 7, LGPL-2.1-or-later, with its source)
+and draws its glyph bitmaps itself (`app/systemfont.cpp`). The Zakres headings are drawn in it too.
+The container's Debian Wine lacks Wine's fonts, so the captures show a fontconfig substitute there.
+
 ## After choosing a student
 
 **Tematy** (inner window in the background) at 5,10, 510 × 568 (client 502 × 560); after a
@@ -134,7 +153,8 @@ panel 9,59 344 × 206; bold headings "Nowy system" (x 67) and "Stary system" (x 
 capitals' top at 78 and a black line under them at y 93 from x 65 to 299; the class names in Arial
 13 at x 66 and 206, capitals' top at 105 + 30*k*. The boxes are bitmaps: `D3301` ticked, `D1301`
 clear [unconfirmed for the clear one]; the picture is `ZKR1` or `ZKR2`. The bold headings and the
-button captions of the original are wider than the port's bold Arial (BWCC's font, slice 6).
+button captions of the original are wider than bold Arial: the port draws both in the System font
+([standard controls](#standard-controls)), which matches the headings' place but not Wine's substitute.
 
 ## The chooser ("Lista zadań")
 

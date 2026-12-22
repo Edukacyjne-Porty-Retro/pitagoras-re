@@ -30,6 +30,7 @@ exec podman run --arch 386 --rm --userns=keep-id --network=none "${fonts[@]}" \
     -v "$REPO:$REPO" -w "$REPO" \
     -e PIT_WORK="${PIT_WINE_WORK:-$REPO/work/wine-i386}" \
     -e PIT_DATA="${PIT_DATA:-$REPO/Pitagoras 2000}" \
+    -e PIT_WINE_THEME="${PIT_WINE_THEME:-}" \
     -e WINEDEBUG="${WINEDEBUG:--all}" \
     -e HOME="${PIT_WINE_WORK:-$REPO/work/wine-i386}/home" \
     "$IMAGE" "$@"

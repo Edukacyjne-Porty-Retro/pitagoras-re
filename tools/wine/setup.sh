@@ -27,6 +27,15 @@ fontdir="$WINEPREFIX/drive_c/windows/Fonts"
 mkdir -p "$fontdir"
 find "$PIT_DATA" -maxdepth 1 -type f -iname 'pit-smb.ttf' -exec cp -t "$fontdir" {} +
 
+# PIT_WINE_THEME=classic switches Wine's visual theme off, so controls are drawn in the classic
+# Windows look (the period's) instead of Wine's "Light" theme; anything else turns the theme back on.
+if [[ "${PIT_WINE_THEME:-}" == classic ]]; then
+    timeout 60 wine reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\ThemeManager' /v ThemeActive /t REG_SZ /d 0 /f >/dev/null 2>&1
+else
+    timeout 60 wine reg add 'HKCU\Software\Microsoft\Windows\CurrentVersion\ThemeManager' /v ThemeActive /t REG_SZ /d 1 /f >/dev/null 2>&1
+fi
+timeout 60 wineserver --wait
+
 # The program writes into its own folder (e.g. PIT.WTS), so it always runs on a copy.
 rm -rf "$PIT_INSTALL"
 cp -r "$PIT_DATA" "$PIT_INSTALL"

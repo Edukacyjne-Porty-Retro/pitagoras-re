@@ -1,5 +1,7 @@
 #include "zakresdialog.hpp"
 
+#include "systemfont.hpp"
+
 #include "exeresources.hpp"
 #include "widgets.hpp"
 
@@ -79,9 +81,14 @@ void ZakresDialog::paintEvent(QPaintEvent*)
     ui::etched(p, QRect(9, 59, 344, 206));
     p.setPen(Qt::black);
     p.drawLine(65, 93, 299, 93);
-    p.setFont(ui::font(13, true));
-    textAt(p, 66, 78, QStringLiteral("Nowy system"));
-    textAt(p, 227, 78, QStringLiteral("Stary system"));
+    // The headings in the DC's own font, the System font [obs: bold, wider than bold Arial; that no
+    // font is selected is unconfirmed]: ink from x 67 and 228, capitals' top at 78.
+    const SystemFont& sf = SystemFont::instance();
+    const auto heading = [&](int inkX, const QString& t) {
+        sf.draw(p, inkX - sf.inkLeft(t[0]), 78 - sf.capitalTop(), t, Qt::black);
+    };
+    heading(67, QStringLiteral("Nowy system"));
+    heading(228, QStringLiteral("Stary system"));
     p.setFont(ui::font(13));
     const int s = scope_.scope == 2 ? 1 : 0;
     for (int k = 0; k < 5; ++k) {
