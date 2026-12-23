@@ -171,10 +171,19 @@ exponent or index) and *s* the symbol-font raise of the previous character (2 or
 | `\vec{g}` | x advances over the characters of *g* (base font). A 1 px arrow at y − r − 2 from the old x to the new, with a head to (x−3, y−r−5) and (x−4, y−r+1). *g* without `|` is drawn at (old x, y − r). H ≥ 25, U ≥ 6. |
 | `\atp{n}` | A cancel mark over the character before it: let *k* be how many characters back the last character other than space and `|` is, plus one; *x′* = x − 5k + 4. Symbol AF at (x′, y − r − 19 − e), *n* in the base font at (x′, y − r − 29 − e), where *e* = 12 if the cancelled thing is a root group (`\S…{…}`), else 0. x does not move. |
 | `\btm{n}` | The same below: symbol AD at (x′, y − r + 15), *n* at (x′, y − r + 29). H ≥ 50. x does not move. |
-| `\bigl(` (FA) | Symbol E6 at (x, y−r−7) and E8 at (x, y−r+6). H ≥ 25, U ≥ 12. x += width of FA. |
-| `\bigr)` (FB) | Symbol F6 at (x, y−r−7) and F8 at (x, y−r+6). x += 2 + width of FB. H ≥ h(symbol) + 6, U ≥ 4. |
+| `\bigl(` (FA) | Symbol E6 at (x, y−r−7) and E8 at (x, y−r+6). x += width of FA. H and U do not change **[obs]**, although the code raises H to 25 and U to 12 here **[code 1078:3333–334e]** (see below the table). |
+| `\bigr)` (FB) | Symbol F6 at (x, y−r−7) and F8 at (x, y−r+6). x += 2 + width of FB. H and U do not change **[obs]**; the code raises H to h(symbol) + 6 and U to 4 **[code]**. |
 | `\int` (C1) | Symbol F3 at (x+3, y−r−7) and F5 at (x−2, y−r+6). H ≥ 35, U ≥ 18. x += width of C1. |
 | `\vln` (E3) | A 1 px vertical line from (x+3, y−r) to (x+3, y−r+18). x += width of E3 in the base font. |
+
+The big brackets' H and U: the original's lines with `\bigl(` … `\bigr)` are laid out as if the
+brackets set nothing. In *Obliczenia liczbowe* the line `$\bigl(\frac{a}{b}\bigr)^2=…$` has its text
+at 47 below its top and is 95 high, the same as the line without the brackets (with them the rule
+gives 59 and 104); in the hints of `PIT-L3.RES/FU-PO-02.EXF` the line `$\bigl(2^x \bigr)^{-1/3}.$` is
+20 high, as `$(2^x)^{-1/3}.$`, and not 25 **[obs: relay trace of the textbook at 1024 × 900, the
+rule of the hints page, work/m6y]**. Why the code's minimums do not reach the line is
+**[unconfirmed]**: perhaps the line is measured by a pass that skips the character branch. `\int`
+(C1) is in the same branch; whether its minimums count is **[unconfirmed]** (the port keeps them).
 
 "H ≥ n" means H = max(H, n). The raise *r* is 0 except for the one character right after `^` or
 `_`, which may also be one of the special characters in the table.

@@ -247,10 +247,14 @@ int main(int argc, char** argv)
                                         QStringLiteral("With --screen: run a menu command by its id first (repeatable; "
                                                        "-306 is the toolbar's Kalkulat.)."),
                                         QStringLiteral("id"));
+    const QCommandLineOption toolOpt(QStringLiteral("tool"),
+                                     QStringLiteral("With --screen exercise: click the toolbar button at this position "
+                                                    "(1-based from the left; repeatable), after --type."),
+                                     QStringLiteral("position"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
-                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt});
+                    typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt, toolOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
 
@@ -437,6 +441,8 @@ int main(int argc, char** argv)
                         }
                         if (cli.isSet(paneOpt)) exercise->openPictures();
                         typeSteps(exercise);
+                        for (const QString& position : cli.values(toolOpt))
+                            if (exerciseAlive) exercise->clickTool(position.toInt());
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {

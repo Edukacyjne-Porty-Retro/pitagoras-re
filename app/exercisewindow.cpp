@@ -625,6 +625,12 @@ int ExerciseWindow::seconds() const
     return clock_.isValid() ? static_cast<int>(clock_.elapsed() / 1000) : 0;
 }
 
+void ExerciseWindow::clickTool(int position)
+{
+    if (position >= 1 && position <= static_cast<int>(tools_.size()))
+        tools_[static_cast<std::size_t>(position - 1)]->click();
+}
+
 AnswerEditor* ExerciseWindow::answerEditor() const
 {
     return answer_->editor();
@@ -664,9 +670,9 @@ void ExerciseWindow::showQuestion(int q)
     std::vector<pit::DrawOp> ops;
     pit::Rgb color;
     int bottom = kQuestionTop;
-    // A question without its own text shows the exercise text: only the tests' first questions have
-    // none, and Pytanie then shows the exercise's [obs: work/m6t/b1.png; whether the rule is this one
-    // or the test mode's is unconfirmed].
+    // A question without its own text shows the exercise text [obs: work/m6t/b1.png]. Only the tests'
+    // first questions have none, and they open only in test mode, so this rule and a test-mode rule
+    // agree on all the data (docs/tests.md).
     const auto& text = qq.text ? qq.text : exercise_.text;
     if (text) bottom = layoutBlock(*text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft);
     question_->resize(opsRight(ops, *fonts_) + kQuestionRight, bottom + kQuestionBottom);

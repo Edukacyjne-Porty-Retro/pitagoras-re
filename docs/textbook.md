@@ -49,15 +49,20 @@ Double-clicking a topic of the Podręcznik tab opens it (`Cmd_OpenTextbook` 1000
 The page scrolls by records: it keeps the 1-based record shown at the top (+0x50) and lays out the
 lines from there (`TextPage_VScroll` 1030:3c0a) **[code; obs]**:
 
-- The scroll arrows and the Up and Down keys move one record. Page Down and the track below the thumb
-  pass records while their heights add up to at most the page's client height − 60 (365 for the
-  425-pixel page): one press went from record 2 to 18, from 1 to 17, from 17 to 35 and from 35 to 50
-  in *Obliczenia liczbowe* **[obs: work/m6x/d3, e1, e2]**. Where the 60 comes from is
-  **[unconfirmed]**. Page Up is taken as the same rule backwards **[unconfirmed]**. End does
-  nothing **[obs: f1]**.
-- The last record that can be at the top is the record count (with the appended `" "`) − 13:
-  81 of 94, 30 of 43 and 105 of 118 in three topics **[obs: e3, g1, g2]**. 13 fits a page of this
-  height; how it depends on the height is **[unconfirmed]**.
+- The scroll arrows and the Up and Down keys move one record.
+- Page Down and the track below the thumb pass a fixed number of records that take room on the page;
+  records without height (`.textcolor` lines) are passed free. The number is the page window's
+  height (border and horizontal scroll bar included) divided by 30, rounded down: 12, 14, 19 and 22
+  for page windows 376, 444, 576 and 676 high, on screens 700, 768, 900 and 1000 high. Observed in
+  *Obliczenia liczbowe*: 2 → 18, 1 → 17 → 35 → 50 at 768; 1 → 15 → 29 → 43 at 700; 1 → 24 → 45 →
+  68 at 900; 1 → 27 → 53 → 70 at 1000 **[obs: work/m6x/d3, e1, e2; work/m6y/s, c, u]**. A sum of
+  pixel heights does not fit (at 900 one step passes 499 pixels, the next only 397). The division
+  is fitted to the four sizes; that the code divides by 30 is **[unconfirmed]**. Page Up is taken
+  as the same rule backwards **[unconfirmed]**. End does nothing **[obs: f1]**.
+- The last record that can be at the top leaves ⌊client height / 20⌋ − 7 records from it to the
+  end, the appended `" "` included: 10, 14, 20 and 25 for page clients 357, 425, 557 and 657 high;
+  81 of 94, 30 of 43 and 105 of 118 records in three topics at 768, 85, 75 and 70 of 94 at 700, 900
+  and 1000 **[obs: e3, g1, g2; work/m6y/s9, c9, u9]**. Fitted as above **[unconfirmed: the code]**.
 - The colour in force at the top is the last `.textcolor` before it: a heading right after its
   colour line stays red when the colour line is passed **[obs: e2]**.
 - The original's vertical scroll bar runs from 0 to 100; the port's runs over the records
@@ -65,8 +70,9 @@ lines from there (`TextPage_VScroll` 1030:3c0a) **[code; obs]**:
   scrolls the page sideways by pixels.
 
 The port's page matches the original's ink row for row at the top, after one arrow, after
-Page Down once, twice, three times and at the last record **[obs: work/m6x/p-*.png against a2, d2,
-d3, e1, e2, e3]**.
+Page Down once, twice, three times and at the last record, at all four screen heights **[obs:
+work/m6x, work/m6y]**. The comparison at 900 found a layout difference in the `\bigl(` line,
+since fixed ([render.md](render.md)).
 
 ## Examples
 

@@ -36,5 +36,6 @@ DS:1614 (27 entries) **[code]**.
 
 Checked headless with stand-in programs on the PATH: the menu item and the toolbar button start the
 calculator, the toolbar button alone reports "Problem: Brak kalkulatora." without one, and Notatnik
-creates `usr0001.txt` (`--command`, see CLAUDE.md). The offscreen platform cannot open files, so the
+creates `usr0001.txt` (`--command`, see CLAUDE.md); in the exercise window Notes creates
+`zadanie.txt` and the picture editor button starts the paint program (`--tool 6`, `--tool 7`). The offscreen platform cannot open files, so the
 editor itself was not seen starting.

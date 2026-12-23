@@ -434,8 +434,8 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
             font = FontId::Symbol;
             text(ops, font, x, yr - 7, "\xe6");
             text(ops, font, x, yr + 6, "\xe8");
-            height = std::max(height, 25);
-            up = std::max(up, 12);
+            // The code raises H to 25 and U to 12 here, but the original's lines come out without
+            // it, as without the bracket (render.md, `\bigl(`).
         } else if (ch == 0xc1) {
             font = FontId::Symbol;
             text(ops, font, x + 3, yr - 7, "\xf3");
@@ -446,9 +446,7 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
             font = FontId::Symbol;
             text(ops, font, x, yr - 7, "\xf6");
             text(ops, font, x, yr + 6, "\xf8");
-            x += 2;
-            height = std::max(height, m_.height(FontId::Symbol) + 6);
-            up = std::max(up, 4);
+            x += 2;  // no change to H or U either, as `\bigl(`
         } else if (ch == 0xe3) {
             line(ops, {x + 3, yr, x + 3, yr + 18});
         } else if ((ch == 0xb7 || ch == '*') && n == '|') {

@@ -49,7 +49,7 @@ private:
     class Page;
     void measure();
     int recordHeight(int record) const;  // 1-based
-    int pageLimit() const;
+    int pageRecords() const;  // records with a height passed by one page step
     void relayout();
 
     std::unique_ptr<PageFonts> fonts_;

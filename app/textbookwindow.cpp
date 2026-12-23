@@ -19,8 +19,11 @@ constexpr QPoint kPage(5, 35);         // the page: the client less 15 wide and 
 constexpr int kPageNarrower = 15, kPageLower = 50;
 constexpr int kBar = 17;               // the page's scroll bars
 constexpr int kTop = 2, kLeft = 10;    // the first line, as on every text page (render.md)
-constexpr int kLimitLess = 60;         // a page step covers up to the page's client height − 60
-constexpr int kLastLess = 13;          // the last record at the top is the count − 13
+// Scrolling (docs/textbook.md#scrolling), fitted to four page heights: a page step passes one
+// record with a height per 30 pixels of the page window, and the last record that can be at the top
+// leaves one record per 20 pixels of its client area, less 7, from it to the end.
+constexpr int kPagePerRecord = 30;
+constexpr int kEndPerRecord = 20, kEndLess = 7;
 
 }  // namespace
 
@@ -105,14 +108,15 @@ TextbookWindow::TextbookWindow(const QString& dataFolder, const ExeResources& re
 
 TextbookWindow::~TextbookWindow() = default;
 
-int TextbookWindow::pageLimit() const
+int TextbookWindow::pageRecords() const
 {
-    return page_->client().height() - kLimitLess;
+    return std::max(1, page_->height() / kPagePerRecord);
 }
 
 int TextbookWindow::lastFirst() const
 {
-    return std::max(1, static_cast<int>(lines_.size()) - kLastLess);
+    const int shown = page_->client().height() / kEndPerRecord - kEndLess;
+    return std::max(1, static_cast<int>(lines_.size()) - shown + 1);
 }
 
 void TextbookWindow::measure()
@@ -138,18 +142,25 @@ int TextbookWindow::recordHeight(int record) const
 
 void TextbookWindow::pageDown()
 {
-    // Records are passed while their heights add up to at most the limit [obs: work/m6x/d3, e1, e2:
-    // 16, 18 and 15 records].
-    int sum = 0, next = first_;
-    while (next <= static_cast<int>(heights_.size()) && sum + recordHeight(next) <= pageLimit()) sum += recordHeight(next++);
+    // A page passes pageRecords() records that take room; records without height (colour lines)
+    // go along free [obs: work/m6x/d3, e1, e2; work/m6y at 700, 900 and 1000 pixels high].
+    int left = pageRecords(), next = first_;
+    while (next <= static_cast<int>(heights_.size()) && (left > 0 || recordHeight(next) == 0)) {
+        if (recordHeight(next) > 0) --left;
+        ++next;
+    }
+    // The records without height after the last counted one are passed as well: the new top is a
+    // record with height [obs: every observed step ends on one].
     scrollTo(std::max(next, first_ + 1));
 }
 
 void TextbookWindow::pageUp()
 {
     // Backwards by the same rule [unconfirmed].
-    int sum = 0, prev = first_;
-    while (prev > 1 && sum + recordHeight(prev - 1) <= pageLimit()) sum += recordHeight(--prev);
+    int left = pageRecords(), prev = first_;
+    while (prev > 1 && left > 0) {
+        if (recordHeight(--prev) > 0) --left;
+    }
     scrollTo(std::min(prev, first_ - 1));
 }
 

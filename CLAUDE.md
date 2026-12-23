@@ -158,7 +158,9 @@ offscreen platform a screen of that size with a JSON file
 QT_QPA_PLATFORM="offscreen:configfile=$PWD/work/screen.json" build/app/pitagoras --data "Pitagoras 2000" --screen textbook --topic 'Obliczenia liczbowe' --pages 2 --png work/textbook.png
 ```
 
-Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.); message
+Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.), or with
+`--screen exercise` click toolbar buttons with `--tool N` (1-based from the left; 6 Notes, 7 the
+picture editor); message
 boxes close by themselves and print their title and text. Stand-in programs on the PATH show what is
 started (`docs/tools.md`):
 
@@ -225,7 +227,7 @@ textbook topic, `tools/wine/steps/exercise.steps` an exercise, `tools/wine/steps
 exercise's picture pane, `tools/wine/steps/answer.steps` two wrong answers (`move X Y` parks the pointer; keys go to the window under it, or to the one
 pinned with `focus`). The image patches Wine's 16-bit USER (`tools/wine/patches/`) so that choosing a
 student no longer crashes and windows shown with `SetWindowPos` keep their size (`docs/re-notes.md`). Set `PIT_FONTS` to a folder with your own Arial for faithful text widths;
-`PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix; `PIT_WINE_THEME=classic` turns Wine's
+`PIT_WINE_IMAGE` and `PIT_WINE_WORK` pick another image and prefix; `PIT_SCREEN=1024x900` another display size; `PIT_WINE_THEME=classic` turns Wine's
 visual theme off (`docs/ui.md#standard-controls`).
 
 `tree` needs `work/wndtree.exe`, built once with the host's MinGW; `tools/wndtree.py` prints a recorded

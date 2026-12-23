@@ -6,7 +6,8 @@
 # --wait  seconds to let the program run before the screenshot (default 15)
 # --log   file for Wine's output; set WINEDEBUG (e.g. +int21,+relay) to trace
 # --keep  do not reset C:\PIT-D first (keep the state of the previous run)
-# --steps file of UI steps run after --wait, one per line (screen coordinates of the 1024x768 display):
+# --steps file of UI steps run after --wait, one per line (screen coordinates of the display, 1024x768
+#         unless PIT_SCREEN gives another size):
 #         click X Y | dclick X Y | move X Y | focus | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
 #         | wnd FILE [HWND] (the window tree, or one window in detail, from winedbg "info wnd")
 #         | tree FILE (every window with class, text, id, style and screen rectangles, from
@@ -31,7 +32,7 @@ done
 
 # Start Xvfb on a free display.
 fifo="$(mktemp -u)"; mkfifo "$fifo"
-Xvfb -displayfd 3 -screen 0 1024x768x24 -nolisten tcp 3>"$fifo" >/dev/null 2>&1 &
+Xvfb -displayfd 3 -screen 0 "${PIT_SCREEN:-1024x768}x24" -nolisten tcp 3>"$fifo" >/dev/null 2>&1 &
 xvfb_pid=$!
 read -r -t 10 disp <"$fifo"; rm -f "$fifo"
 export DISPLAY=":$disp"

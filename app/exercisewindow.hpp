@@ -161,6 +161,8 @@ public:
     void openHints();
     void openPictures();
     void revealHint();  // a click on Wskazówka
+    // A click on the toolbar's button at this position, 1-based from the left (screen tests).
+    void clickTool(int position);
     AnswerEditor* answerEditor() const;
 
     // Test mode (docs/tests.md#the-test-window): "Test - " and the section in the title, the clock

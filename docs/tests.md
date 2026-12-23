@@ -49,9 +49,12 @@ A test is the ordinary exercise window ([ui.md](ui.md#the-exercise-window)) in t
 - Answers, hints and scoring are those of an ordinary exercise; the replayed scores of the
   observed runs are 68 % (72 of 106 points) and 28 % (33 of 116), as `pit-tool score` gives them.
 - The tests' first questions carry no text of their own; Pytanie then shows the exercise text
-  **[obs: b1.png]**. These 20 questions are the only ones without a text in the data, so whether
-  the rule is "a question without text" or "test mode" is **[unconfirmed]**; the port uses the
-  first.
+  **[obs: b1.png]**. These 20 questions, all in the `TEST-*.EXF` files of `PIT-PE.RES` (12) and
+  `PIT-LM.RES` (8), are the only questions without a text in both banks, and no chooser list
+  (Zadania or Przykłady, `pit-tool catalog`) holds a `TEST-*` file, so they open only in test mode
+  **[data]**. "A question without text shows the exercise text" and "test mode shows the exercise
+  text" therefore give the same pages on everything the original can open; which one the code
+  uses is not known and makes no difference. The port uses the first.
 - Opening the test adds `&&code`, *k* to the student's test items at once (kept in memory, written on
   switching student and on exit). The Testy list keeps showing the test until it ends.
 - The test ends when its last question is done, or early when the window is closed (Wyjście): a
