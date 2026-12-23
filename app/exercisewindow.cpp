@@ -733,15 +733,22 @@ void ExerciseWindow::submit()
     if (right) {
         score_.correct(current_);
         update();
+        emit answerSound(true);
         info(cp1250("Odpowiedź poprawna."), false);
+        // After the box, outside example mode, remark 16 (1030:71f7).
+        if (!example_) emit remark(16);
         append("\\textcolor 0,0,128", "Odpowiedź udzielona prawidłowo:");
     } else if (score_.wrong(current_) == pit::WrongOutcome::TryAgain) {
         update();
+        emit answerSound(false);
         info(cp1250("źle!"), true);
+        if (!example_) emit remark(17);  // 1030:7f17
         return;
     } else {
         update();
+        emit answerSound(false);
         info(cp1250("Bardzo źle!"), true);
+        emit remark(17);  // the question lost: also in example mode (1030:7f17)
         append("\\textcolor 128,0,0", "Odpowiedź udzielona błędnie:");
     }
     const int next = score_.next_open();
@@ -759,6 +766,9 @@ void ExerciseWindow::revealHint()
     const pit::HintPaging& pg = paging_[q];
     if (ended_ || revealed_[q] >= pg.costs.size()) return;
     if (!example_) score_.hint_shown(current_, pg.costs[revealed_[q]]);
+    // The first hint of the question: remark 20 (HintsWin_NextHint 1030:2e28). Example mode starts
+    // on the first page, so Dalej never sends it.
+    if (revealed_[q] == 0) emit remark(20);
     ++revealed_[q];
     hints_->show(&pg, revealed_[q]);
     syncHintPictures(true);
@@ -822,12 +832,16 @@ void ExerciseWindow::settle()
         return;
     }
     if (!e) return;  // nothing touched: no result
-    if (*e == pit::ExerciseEnd::Failed) info(cp1250("Ocena za zadanie - niedostateczny"), false);
+    if (*e == pit::ExerciseEnd::Failed) {
+        info(cp1250("Ocena za zadanie - niedostateczny"), false);
+        emit remark(17);  // ExerciseWin_Niedostateczny (1030:714a); its order to the box is [unconfirmed]
+    }
     emit finished(*e, score_.percent(*e));
 }
 
 void ExerciseWindow::closeEvent(QCloseEvent* e)
 {
+    emit closing();
     if (!ended_) settle();
     e->accept();
 }

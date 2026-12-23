@@ -16,6 +16,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,11 @@ private:
 };
 
 class ExerciseWindow;
+class Pomocnik;
+class SoundChannel;
+namespace ui {
+class BitmapButton;
+}
 class TextbookWindow;
 class Session;
 class StudentStore;
@@ -56,6 +62,15 @@ public:
     StudentStore& store() { return *store_; }
     // Chooses a student as OK in "Wybór ucznia" does.
     void setStudent(const QString& name);
+
+    // Starts the Pomocnik as the original does once its main window is up (message 0x5a9).
+    void startPomocnik();
+    Pomocnik* pomocnik() const;
+    // The student dialog at start: as chooseStudent, with the Pomocnik's greeting remark 27.
+    void chooseStudentAtStart();
+    // Sends a remark to the Pomocnik, stopping this window's sound first (docs/media.md#remarks).
+    void remark(int number);
+    bool soundOn() const { return soundOn_; }
 
 public slots:
     void chooseStudent();
@@ -88,6 +103,15 @@ private:
     void buildMenu(const ExeResources& res);
     void buildToolbar(const ExeResources& res);
     void refreshTests();
+    void chooseStudent(bool atStart);
+    QAction* menuAction(int id) const;
+    void setSoundOn(bool on);
+    void togglePomocnik(bool on);
+    void restoreWindows();
+    void tematyRemark(const pit::Line& ids);
+    // Places a new exercise window: where the last one closed, or the original's default.
+    void placeExercise(ExerciseWindow* w);
+    void connectExercise(ExerciseWindow* w, bool example);
     int exerciseCount(const pit::Line& archive, const pit::Line& member);
 
     Session& session_;
@@ -99,4 +123,14 @@ private:
     bool leaving_ = false;
     Background* background_ = nullptr;
     TopicsWindow* topics_ = nullptr;
+    ui::BitmapButton* soundButton_ = nullptr;
+    // Dźwięk: on at every start, never saved (DS:3cdc).
+    bool soundOn_ = true;
+    SoundChannel* effects_ = nullptr;
+    QStringList correctSounds_, wrongSounds_;  // *.snc and *.snw of the data folder
+    QPointer<Pomocnik> pomocnik_;
+    // DS:2dac: set by the student dialog and Zakres; the next Zadania selection sends no remark 14.
+    bool tematyQuiet_ = false;
+    // The last closed exercise window's place, for this run (wpos.dat in the original).
+    std::optional<QPoint> exercisePos_;
 };

@@ -20,6 +20,7 @@
 #include "mainwindow.hpp"
 #include "session.hpp"
 #include "topicswindow.hpp"
+#include "pomocnik.hpp"
 #include "zakresdialog.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
@@ -212,7 +213,7 @@ int main(int argc, char** argv)
                                          QStringLiteral("With --hint: the question (1-based) instead of the first with hints."),
                                          QStringLiteral("number"), QStringLiteral("0"));
     const QCommandLineOption screenOpt(QStringLiteral("screen"),
-                                       QStringLiteral("Draw one screen (main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook, example) offscreen; with --png."),
+                                       QStringLiteral("Draw one screen (main, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook, example) offscreen; with --png."),
                                        QStringLiteral("name"));
     const QCommandLineOption backgroundOpt(QStringLiteral("background"),
                                            QStringLiteral("Use this *.btm instead of a random one."),
@@ -332,7 +333,11 @@ int main(int argc, char** argv)
                             }
                     }
                 };
-                if (name == QStringLiteral("student")) w = &dlg;
+                if (name == QStringLiteral("pomocnik")) {
+                    // The Pomocnik's window as it starts (z-s, first frame).
+                    main.startPomocnik();
+                    w = main.pomocnik();
+                } else if (name == QStringLiteral("student")) w = &dlg;
                 else if (name == QStringLiteral("zakres")) w = &zakres;
                 else if (name == QStringLiteral("summary")) w = (results = std::make_unique<SummaryDialog>(session, main.store(), &main)).get();
                 else if (name == QStringLiteral("overall")) w = (results = std::make_unique<OverallDialog>(session, main.store(), &main)).get();
@@ -446,7 +451,7 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
                     return 2;
                 }
                 // Typed to the end, the exercise closed: the main window instead.
@@ -456,8 +461,9 @@ int main(int argc, char** argv)
                 return w->grab().save(cli.value(pngOpt)) ? 0 : 1;
             }
             main.show();
+            main.startPomocnik();
             QTimer::singleShot(0, &main, [&main] {
-                main.chooseStudent();
+                main.chooseStudentAtStart();
                 if (main.student().isEmpty()) main.close();
             });
             return QApplication::exec();

@@ -3,6 +3,8 @@
 #include "exercisewindow.hpp"
 
 #include "chooserdialog.hpp"
+#include "pomocnik.hpp"
+#include "sounds.hpp"
 #include "resultswindows.hpp"
 #include "session.hpp"
 #include "studentstore.hpp"
@@ -26,9 +28,11 @@
 #include <QRandomGenerator>
 #include <QTime>
 #include <QScreen>
+#include <QSignalBlocker>
 #include <QTimer>
 
 #include <algorithm>
+#include <cstdio>
 #include <cctype>
 #include <functional>
 
@@ -50,6 +54,9 @@ constexpr int kCmdStudent = 310;
 constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
 constexpr int kCmdTests = 912;     // Wyniki → Wyniki testów (also the toolbar's Testy)
 constexpr int kCmdBackground = 525;
+constexpr int kCmdStdWindows = 515;  // Opcje → Standardowe ustawienia okien
+constexpr int kCmdPomocnik = 520;    // Opcje → Pomocnik
+constexpr int kCmdSound = 521;       // Opcje → Dźwięk
 constexpr int kCmdNotes = 305;       // Narzędzia → Notatnik, also the toolbar's Notes
 constexpr int kCmdCalculator = 306;  // Narzędzia → Kalkulator
 // The toolbar's Kalkulat. has a handler of its own, which warns when the calculator does not start
@@ -143,6 +150,15 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     topics_->totals = [this](const pit::Line& group) { return store_->totals(group); };
     connect(topics_, &TopicsWindow::testOpened, this, &MainWindow::openTest);
     connect(topics_, &TopicsWindow::textbookOpened, this, &MainWindow::openTextbook);
+    connect(topics_, &TopicsWindow::zadaniaSelected, this, &MainWindow::tematyRemark);
+    connect(topics_, &TopicsWindow::podrecznikClicked, this, [this] { remark(29); });  // 1060:0939
+    // The answer sounds: every *.snc and *.snw of the data folder (1000:51d8).
+    effects_ = new SoundChannel(this);
+    const QDir dir(folder);
+    for (const QString& f : dir.entryList({QStringLiteral("*.snc")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
+        correctSounds_ << dir.filePath(f);
+    for (const QString& f : dir.entryList({QStringLiteral("*.snw")}, QDir::Files, QDir::Name | QDir::IgnoreCase))
+        wrongSounds_ << dir.filePath(f);
     store_->changed = [this] {
         refreshTests();
         topics_->update();
@@ -212,9 +228,11 @@ void MainWindow::buildToolbar(const ExeResources& res)
         const int id = t.command;
         connect(b, &QAbstractButton::clicked, this, [this, id] { command(id); });
     }
-    auto* sound = new ui::BitmapButton(res.bitmap(QStringLiteral("SND1")), res.bitmap(QStringLiteral("SND2")), client);
-    sound->setCheckable(true);
-    sound->move(496, 10);
+    // Dźwięk: pressed (state 1) when the sound is off (1000:4ec8, 1000:22c9).
+    soundButton_ = new ui::BitmapButton(res.bitmap(QStringLiteral("SND1")), res.bitmap(QStringLiteral("SND2")), client);
+    soundButton_->setCheckable(true);
+    soundButton_->move(496, 10);
+    connect(soundButton_, &QAbstractButton::toggled, this, [this](bool pressed) { setSoundOn(!pressed); });
 
     auto* clock = new Clock(client);
     clock->setGeometry(560, 19, 70, 15);
@@ -226,6 +244,7 @@ void MainWindow::command(int id)
         exitProgram();
     else if (id == kCmdSession) {
         SessionDialog dlg(session_, *store_, this);
+        dlg.remark = [this](int n) { remark(n); };
         dlg.exec();
     } else if (id == kCmdTests) {
         TestsDialog dlg(testRows(), this);
@@ -250,10 +269,128 @@ void MainWindow::command(int id)
     else if (id == kCmdStudent)
         chooseStudent();
     else if (id == kCmdBackground) {
-        for (QAction* a : menuBar()->findChildren<QAction*>())
-            if (a->data().toInt() == kCmdBackground)
-                background_->setShowPicture(a->isChecked());
+        if (QAction* a = menuAction(kCmdBackground)) background_->setShowPicture(a->isChecked());
+    } else if (id == kCmdSound) {
+        // 1000:13a6: the flag, the check mark and the toggle.
+        setSoundOn(!soundOn_);
+    } else if (id == kCmdPomocnik) {
+        QAction* a = menuAction(kCmdPomocnik);
+        togglePomocnik(a ? a->isChecked() : !pomocnik_);
+    } else if (id == kCmdStdWindows)
+        restoreWindows();
+}
+
+QAction* MainWindow::menuAction(int id) const
+{
+    for (QAction* a : menuBar()->findChildren<QAction*>())
+        if (a->data().toInt() == id && a->isCheckable()) return a;
+    return nullptr;
+}
+
+void MainWindow::setSoundOn(bool on)
+{
+    soundOn_ = on;
+    if (QAction* a = menuAction(kCmdSound)) a->setChecked(on);
+    if (soundButton_ && soundButton_->isChecked() == on) {
+        const QSignalBlocker block(soundButton_);
+        soundButton_->setChecked(!on);
+        soundButton_->update();
     }
+}
+
+void MainWindow::startPomocnik()
+{
+    // Message 0x5a9 (1000:01b3): run the Pomocnik and check Opcje → Pomocnik.
+    togglePomocnik(true);
+}
+
+Pomocnik* MainWindow::pomocnik() const
+{
+    return pomocnik_;
+}
+
+void MainWindow::togglePomocnik(bool on)
+{
+    // 1000:1464. Off: stop its sound and close it. On: start it unless it is there.
+    if (QAction* a = menuAction(kCmdPomocnik)) a->setChecked(on);
+    if (on) {
+        if (!pomocnik_) {
+            pomocnik_ = new Pomocnik(session_.folder(), this);
+            pomocnik_->show();
+        }
+    } else if (pomocnik_) {
+        pomocnik_->stopVoice();
+        pomocnik_->close();
+    }
+}
+
+void MainWindow::remark(int number)
+{
+    // Every send stops this window's sound first; lParam is the toggle's state (sound off).
+    effects_->stop();
+    if (number > 0 && qEnvironmentVariableIntValue("PIT_TRACE_SOUND"))
+        std::fprintf(stderr, "remark: %d%s\n", number, pomocnik_ ? "" : " (no Pomocnik)");
+    if (pomocnik_ && number > 0) pomocnik_->remark(number, !soundOn_);
+}
+
+void MainWindow::tematyRemark(const pit::Line& ids)
+{
+    // 1000:2576: the panel's score and solved bars decide; remark 14 only when the student dialog
+    // or Zakres has not run since the last selection.
+    if (!topics_->totals) return;
+    const pit::Totals t = topics_->totals("[" + ids + "]");
+    if (t.score < 40 && t.solved != 0)
+        remark(10);
+    else if (t.score >= 40 && t.score <= 79)
+        remark(11);
+    else if (t.score >= 80)
+        remark(12);
+    if (t.solved == 0 && !tematyQuiet_) remark(14);
+    tematyQuiet_ = false;
+}
+
+void MainWindow::restoreWindows()
+{
+    // 1000:4d08: only with no exercise window open.
+    bool open = false;
+    for (ExerciseWindow* w : findChildren<ExerciseWindow*>())
+        if (w->isVisible()) open = true;
+    if (open) {
+        QMessageBox::information(this, QStringLiteral("Problem"),
+                                 QString::fromUtf8("Aby zmiany odniosły skutek, okna z zadaniami muszą być zamknięte."));
+        return;
+    }
+    QMessageBox::information(this, QStringLiteral("Informacja"),
+                             QString::fromUtf8("Zostały przywrócone standardowe ustawienia okien."));
+    exercisePos_.reset();
+}
+
+void MainWindow::placeExercise(ExerciseWindow* w)
+{
+    // 1030:db56: without a saved place, 50 pixels from the screen's right edge and 115 from its top.
+    // The window's frame is 4 pixels and its caption 26 more (639 x 603 for the 631 x 569 client).
+    if (exercisePos_) {
+        w->move(*exercisePos_);
+        return;
+    }
+    const QRect screen = this->screen() ? this->screen()->geometry() : QRect(0, 0, 1024, 768);
+    w->move(screen.right() + 1 - (w->width() + 8) - 50, screen.top() + 115);
+}
+
+void MainWindow::connectExercise(ExerciseWindow* w, bool example)
+{
+    connectTools(w);
+    connect(w, &ExerciseWindow::remark, this, &MainWindow::remark);
+    connect(w, &ExerciseWindow::answerSound, this, [this](bool correct) {
+        // A random file of the list, when the sound is on (1030:71f7, 1030:7f17).
+        const QStringList& list = correct ? correctSounds_ : wrongSounds_;
+        if (soundOn_ && !list.isEmpty())
+            effects_->play(list.at(static_cast<int>(QRandomGenerator::global()->bounded(list.size()))));
+    });
+    // The place is kept when the window closes (1030:deca), for the next one.
+    connect(w, &ExerciseWindow::closing, this, [this, w] { exercisePos_ = w->pos(); });
+    placeExercise(w);
+    (void)example;
 }
 
 void MainWindow::openNotes()
@@ -276,7 +413,19 @@ void MainWindow::connectTools(ExerciseWindow* w)
 
 void MainWindow::chooseStudent()
 {
+    chooseStudent(false);
+}
+
+void MainWindow::chooseStudentAtStart()
+{
+    chooseStudent(true);
+}
+
+void MainWindow::chooseStudent(bool atStart)
+{
+    tematyQuiet_ = true;  // 1028:1056
     StudentDialog dlg(session_.folder(), *store_, this);
+    if (atStart) remark(27);  // 1028:1a8d
     if (dlg.exec() == QDialog::Accepted)
         setStudent(dlg.student());
 }
@@ -289,6 +438,8 @@ void MainWindow::setStudent(const QString& name)
 
 void MainWindow::exitProgram()
 {
+    // "Do zobaczenia!" (1000:3627); before the summary [unconfirmed order].
+    remark(28);
     if (store_->active()) {
         SummaryDialog dlg(session_, *store_, this);
         if (dlg.exec() != QDialog::Accepted)
@@ -303,6 +454,8 @@ void MainWindow::closeEvent(QCloseEvent* e)
 {
     if (leaving_ || !store_->active()) {
         store_->save();
+        // Message 0x4c7 ends the Pomocnik (1000:3287).
+        if (pomocnik_) pomocnik_->close();
         e->accept();
         return;
     }
@@ -312,6 +465,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
 
 void MainWindow::openZakres()
 {
+    tematyQuiet_ = true;  // 1010:02ab
     ZakresDialog dlg(session_.scope(), res_, this);
     if (dlg.exec() != QDialog::Accepted) return;
     session_.setScope(dlg.scope());
@@ -324,12 +478,14 @@ void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examp
 {
     ChooserDialog dlg(session_, name, ids, examples, this);
     dlg.previous = [this](const pit::ChooserEntry& e) { return store_->previous(e); };
+    dlg.remark = [this](int n) { remark(n); };
     if (dlg.empty()) {
         // W_NO1 + " " + W_NO2 in a box titled W_ERR (1020:1be7).
         QMessageBox::warning(this, session_.word("W_ERR"),
                              session_.word("W_NO1") + QLatin1Char(' ') + session_.word("W_NO2"));
         return;
     }
+    dlg.announce();
     if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
     openExercise(name, *dlg.chosen(), -1, examples);
 }
@@ -354,7 +510,7 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
-    connectTools(w);
+    connectExercise(w, example);
     if (example)
         w->setExample(topic);
     else
@@ -362,9 +518,8 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
             store_->record(entry, number, percent, codes);
         });
     w->setAttribute(Qt::WA_DeleteOnClose);
-    // At 335,115 on the screen while the main window is at 25,25 [obs].
-    w->move(pos() + QPoint(310, 90));
     w->show();
+    if (!example) remark(30);  // "Powodzenia!" (1030:d76c)
     return w;
 }
 
@@ -402,7 +557,7 @@ ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& sec
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, section, std::move(*ex), this);
     w->setTest(section, store_->name());
-    connectTools(w);
+    connectExercise(w, false);
     // The start goes in at once: a test left unfinished is not offered again (docs/tests.md).
     store_->testStarted(row.code, row.number);
     const pit::Line code = row.code;
@@ -411,8 +566,8 @@ ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& sec
         store_->testEnded(code, number, percent, w->seconds());
     });
     w->setAttribute(Qt::WA_DeleteOnClose);
-    w->move(pos() + QPoint(310, 90));
     w->show();
+    remark(30);  // test mode is not example mode (1030:d76c)
     // The list keeps the test until it ends [obs: work/m6t/b1.png].
     return w;
 }

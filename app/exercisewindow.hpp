@@ -183,6 +183,12 @@ signals:
     // Notes (MBT7) and the picture editor (MBT8), handled by the main window (docs/tools.md).
     void notesRequested();
     void paintRequested();
+    // A correct (true) or wrong answer's sound, before its message box (docs/media.md#dźwięk).
+    void answerSound(bool correct);
+    // A remark for the Pomocnik (docs/media.md#remarks).
+    void remark(int number);
+    // The window is closing; its place is still valid (Standardowe ustawienia okien).
+    void closing();
 
 protected:
     void paintEvent(QPaintEvent*) override;

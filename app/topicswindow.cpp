@@ -168,11 +168,17 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
         // The tab bitmaps are 122 x 25 in windows 122 x 24 [obs: the first 24 rows match].
         tabs_[t] = new ui::BitmapButton(res.bitmap(QString::fromLatin1(tabNames[t][0])).copy(0, 0, 122, 24), {}, this);
         tabs_[t]->move(c + QPoint(2 + 125 * t, 22));
-        connect(tabs_[t], &QAbstractButton::clicked, this, [this, t] { showTab(t); });
+        connect(tabs_[t], &QAbstractButton::clicked, this, [this, t] {
+            showTab(t);
+            if (t == 1) emit podrecznikClicked();
+        });
         lists_[t] = new TopicList(res, this);
         connect(lists_[t], &TopicList::currentChanged, this, [this, t] {
             if (t == 0) barsLive_ = true;
             update();
+            const TopicList* l = lists_[t];
+            if (t == 0 && l->current() >= 0 && l->current() < static_cast<int>(l->nodes().size()))
+                emit zadaniaSelected(l->nodes()[static_cast<std::size_t>(l->current())].ids);
         });
         lists_[t]->setGeometry(kListRect.translated(c));
         lists_[t]->setVisible(t == 0);

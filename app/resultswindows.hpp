@@ -9,6 +9,8 @@
 
 #include <QDialog>
 
+#include <functional>
+
 class ExeResources;
 class QComboBox;
 class Session;
@@ -59,11 +61,17 @@ class SessionDialog : public ChartDialog {
     Q_OBJECT
 public:
     SessionDialog(Session& session, StudentStore& store, QWidget* parent);
+    // The Pomocnik's remark for the group shown (14, 25 or 26; 0 for none), sent when the window
+    // opens and when the group changes (docs/media.md).
+    std::function<void(int)> remark;
 
 protected:
     void paintEvent(QPaintEvent*) override;
+    void showEvent(QShowEvent*) override;
 
 private:
+    int remarkNumber();
+
     StudentStore& store_;
     pit::Lines groups_;
     QComboBox* combo_ = nullptr;

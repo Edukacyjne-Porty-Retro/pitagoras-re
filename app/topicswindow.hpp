@@ -72,6 +72,11 @@ signals:
     void textbookOpened(const QString& name, const pit::Line& ids);
     // A test not yet done was opened in the Testy tab: its row and its section's name.
     void testOpened(const pit::TestRow& row, const QString& section);
+    // The selection of the Zadania tree moved to the node with these ids (the Pomocnik's remarks
+    // 10, 11, 12 and 14, docs/media.md).
+    void zadaniaSelected(const pit::Line& ids);
+    // The Podręcznik tab was clicked (remark 29).
+    void podrecznikClicked();
 
 protected:
     void paintEvent(QPaintEvent*) override;

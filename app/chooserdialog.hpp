@@ -35,12 +35,17 @@ public:
 
     // The student's previous result for a file ("Poprzedni wynik"), or none.
     std::function<const pit::ResultRecord*(const pit::ChooserEntry&)> previous;
+    // The Pomocnik's remarks (docs/media.md): 21 to 24 for the selected file's previous result, 31
+    // for the Przykłady list. Set `remark`, then call announce() once for the list as it opens.
+    std::function<void(int)> remark;
+    void announce();
 
 protected:
     void paintEvent(QPaintEvent*) override;
 
 private:
     void preview(int row);
+    void remarkFor(int row);
 
     Session& session_;
     QString topic_;
@@ -48,5 +53,7 @@ private:
     QListWidget* list_ = nullptr;
     QImage preview_;
     int previewIndex_ = -1;
+    bool examples_ = false;
+    bool announced_ = false;
     std::unique_ptr<PageFonts> fonts_;
 };

@@ -161,7 +161,7 @@ write them are in [results.md](results.md) **[obs: work/m6r, work/m6w; code 10b0
 | `userlist.pit` | on choosing a new student | a text line per student: name, `\|`, file stem (`Uczeń\|usr0001`, CR LF, CP1250) |
 | `usrNNNN` + `EXT.DAT` record 0 | on switching student and on exit, when there are records | results, below; `.DT2` for `PIT-L.BNK`, `.DT1` for `PIT-P.BNK` **[data]** |
 | `usrNNNN.tst` | on switching student and on exit | test items, below; `00 00` without tests **[obs]** |
-| `wpos.dat` | on choosing the student, again on exit | 36 bytes, 18 words; window positions **[unconfirmed]** (Opcje → Standardowe ustawienia okien) |
+| `wpos.dat` | truncated at start, written when an exercise window closes | 36 bytes, 18 words: the exercise window's place and size and its inner windows' **[code 1030:deca]**; only the place and size are read back ([media.md](media.md#standardowe-ustawienia-okien-and-wposdat)) |
 
 **Results file**, little-endian **[code 10b0:002d; obs: a crafted file round-tripped byte for
 byte]**:

@@ -123,8 +123,8 @@ at y 25…295, labels "100%"…"0%" at (10, 17 + 30 i).
 450,370. Needs two or more session records; plots the percents of the session's records with a
 topic in the group and a level switched on, step Round(500 / (n − 1)) from x 51, y = 324 − 3 ×
 percent, red pen 2 wide; the first and last session record's date and time at (50,335) and
-(440,335) **[code 1090:43db, 1090:4103]**. The Pomocnik remarks (mean below 40 or above 80) are left
-for slice 5.
+(440,335) **[code 1090:43db, 1090:4103]**. The Pomocnik's remarks (14, 25, 26) are in
+[media.md](media.md#remarks).
 
 **Postępy w nauce**, window 600 × 450 (client 594 × 418): OK 320,388, Pomoc 450,388; six navigation
 bitmaps `NAV1`…`NAV6` (A/B) at 55 + 30 k, 390, 25 × 20. Shows points start − 1 … min(start + 16,

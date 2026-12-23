@@ -20,6 +20,7 @@ Read first:
 - [docs/tests.md](docs/tests.md): the Testy tab, test mode and its clock, `usr*.tst`, Wyniki testów.
 - [docs/textbook.md](docs/textbook.md): the Podręcznik window and its scrolling, Przykłady, example mode.
 - [docs/tools.md](docs/tools.md): Notatnik, Kalkulator and the picture editor (the platform's programs).
+- [docs/media.md](docs/media.md): the Pomocnik (HELP.BIN), sounds, Dźwięk, Standardowe ustawienia okien.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).

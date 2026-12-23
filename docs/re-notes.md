@@ -307,6 +307,23 @@ Rules in [tests.md](tests.md).
   at 1090:2907). 1090:205f sends 0x715 to the parent, which computes the figures; the handler was
   not found. `Cmd_TestResults` 1000:0fe7 opens it after sending 0x4c0 to Tematy.
 
+## Media: Pomocnik, sounds, window positions [Ghidra 1000, 1030, 1090; HELP.BIN]
+
+Rules in [media.md](media.md).
+
+- Pit2000: `Main_StartPomocnik` 1000:01b3 (message 0x5a9), `Cmd_Pomocnik` 1000:1464 (520),
+  `Cmd_Sound` 1000:13a6 (521), `SoundButton_Click` 1000:22c9, `Cmd_StdWindows` 1000:4d08 (515),
+  `Main_Close` 1000:3287 (sends 0x4c7), `Main_Goodbye` 1000:3627 (remark 28),
+  `ExerciseWin_LoadPos` 1030:db56 and `ExerciseWin_SavePos` 1030:deca (`wpos.dat`),
+  `PlayPageSound` 1030:3686 (disabled by DS:2dad = 1). The Pomocnik's window handle is DS:4156,
+  the sound toggle DS:4144 (state byte +0x4d), the sound flag DS:3cdc, the sound lists DS:4148
+  (`*.snc`) and DS:414e (`*.snw`), the Tematy quiet flag DS:2dac.
+- HELP.BIN (Delphi, imported into the same project; Ghidra does not decompile it, read with
+  objdump): the form's message table at 0x42c28f (0x464 → 0x42c2f8, 0x465 → 0x42c2ec,
+  0x4c7 → 0x42c2dc), the remark handler 0x42c318, Timer1Timer 0x42c820, FormCreate 0x42c8d8,
+  FormClose 0x42cad8, the animation names at 0x42d8ac (21-byte entries), the last remark at
+  0x42e768, the counter at form +0x1e8.
+
 ## Wine: crash after choosing a student is a Wine bug **[obs]**
 
 Under Wine 10.0 and 8.0 alike, confirming the student dialog (preset `Uczeń` or a new name)

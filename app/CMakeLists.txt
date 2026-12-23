@@ -1,7 +1,11 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
+# Sound is optional: without Qt Multimedia the program is silent (docs/media.md).
+find_package(Qt6 6.5 QUIET COMPONENTS Multimedia)
 qt_standard_project_setup()
 
 qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
+    avi.cpp
+    avi.hpp
     chooserdialog.cpp
     chooserdialog.hpp
     exeresources.cpp
@@ -35,6 +39,10 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     pagelayout.hpp
     pagepainter.cpp
     pagepainter.hpp
+    pomocnik.cpp
+    pomocnik.hpp
+    sounds.cpp
+    sounds.hpp
 )
 # Wine's System font for code page 1250 (LGPL-2.1-or-later; source and licence beside it).
 qt_add_resources(pitagoras fonts
@@ -43,6 +51,10 @@ qt_add_resources(pitagoras fonts
     FILES ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/vgasyse.fon
 )
 target_link_libraries(pitagoras PRIVATE pit_core Qt6::Core Qt6::Gui Qt6::Widgets)
+if(TARGET Qt6::Multimedia)
+    target_link_libraries(pitagoras PRIVATE Qt6::Multimedia)
+    target_compile_definitions(pitagoras PRIVATE PIT_HAVE_MULTIMEDIA)
+endif()
 
 set_target_properties(pitagoras PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Pitagoras"

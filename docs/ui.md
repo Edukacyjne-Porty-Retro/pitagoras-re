@@ -47,7 +47,8 @@ Window styles are hexadecimal Win16 styles.
 ## The first screen
 
 The main window "Pitagoras" is at 25,25, 974 × 718 (client offset 4,49 below the menu: 966 × 665).
-It is not maximised; its place probably comes from `wpos.dat` **[unconfirmed]**.
+It is not maximised: it is at 25,25, the screen's size less 50 in each direction **[code 1000:51d8]**;
+`wpos.dat` holds only the exercise window's place ([media.md](media.md#standardowe-ustawienia-okien-and-wposdat)).
 
 | Child (relative to the main client) | Rectangle | What |
 |---|---|---|
@@ -139,7 +140,7 @@ Painted details **[obs]**, in client coordinates:
 - *Przykłady* is `EXAMPLE1` with a 158 border.
 
 **Pomocnik**, the helper with the animation, is a separate program (`HELP.BIN`, Delphi: class
-`TForm1`, an `TAnimate` inside) at 835,30, 149 × 197. It is M6.
+`TForm1`, a `TAnimate` inside) at 835,30, 149 × 197. Its rules are in [media.md](media.md#the-pomocnik).
 
 ## Results windows
 

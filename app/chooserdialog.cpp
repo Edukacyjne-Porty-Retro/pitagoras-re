@@ -55,7 +55,7 @@ public:
 
 ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::Line& ids, bool examples,
                              QWidget* parent)
-    : QDialog(parent), session_(session), topic_(topic)
+    : QDialog(parent), session_(session), topic_(topic), examples_(examples)
 {
     // "Lista przykładów" for examples [obs: work/m6x/b1.tree].
     setWindowTitle(examples ? QString::fromUtf8("Lista przykładów") : QString::fromUtf8("Lista zadań"));
@@ -78,6 +78,9 @@ ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::
     for (const auto& e : entries_)
         list_->addItem(QStringLiteral("%1 %2 (%3)").arg(word).arg(++n).arg(text(e.level)));
     connect(list_, &QListWidget::currentRowChanged, this, &ChooserDialog::preview);
+    connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (announced_) remarkFor(row);
+    });
     connect(list_, &QListWidget::itemDoubleClicked, this, &QDialog::accept);
 
     struct B {
@@ -101,6 +104,29 @@ const pit::ChooserEntry* ChooserDialog::chosen() const
 {
     const int row = list_->currentRow();
     return row >= 0 && row < static_cast<int>(entries_.size()) ? &entries_[static_cast<std::size_t>(row)] : nullptr;
+}
+
+void ChooserDialog::announce()
+{
+    announced_ = true;
+    // Przykłady: remark 31 when the list is filled (1020:2ff1); Zadania: the selected file's.
+    if (examples_) {
+        if (remark) remark(31);
+    } else {
+        remarkFor(list_->currentRow());
+    }
+}
+
+void ChooserDialog::remarkFor(int row)
+{
+    // 1020:0291, only for the exercises' list: the previous result below 60 % gives 21, below 90 %
+    // 23, else 22; no previous result 24.
+    if (examples_ || !remark || row < 0 || row >= static_cast<int>(entries_.size())) return;
+    const pit::ResultRecord* prev = previous ? previous(entries_[static_cast<std::size_t>(row)]) : nullptr;
+    if (!prev)
+        remark(24);
+    else
+        remark(prev->percent < 60 ? 21 : prev->percent < 90 ? 23 : 22);
 }
 
 void ChooserDialog::selectRow(int row)

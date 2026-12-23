@@ -207,11 +207,37 @@ SessionDialog::SessionDialog(Session& session, StudentStore& store, QWidget* par
     for (const auto& g : groups_)
         combo_->addItem(str(pit::group_name(g)));
     connect(combo_, &QComboBox::currentIndexChanged, this, qOverload<>(&QWidget::update));
+    connect(combo_, &QComboBox::currentIndexChanged, this, [this] {
+        if (remark && isVisible()) remark(remarkNumber());
+    });
     auto* ok = button(this, QStringLiteral("OK"), QRect(315, 370, 120, 24));
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
     button(this, QStringLiteral("Pomoc"), QRect(450, 370, 120, 24));
     (void)session;
+}
+
+int SessionDialog::remarkNumber()
+{
+    // Session_Paint (1090:4512): at most one record in the session, 14; otherwise, when the group
+    // has two plotted scores or more, their mean (integer division) below 40 gives 26 and above
+    // 80 gives 25.
+    const auto& recs = store_.sessionRecords();
+    if (recs.size() <= 1) return 14;
+    if (combo_->currentIndex() < 0) return 0;
+    const auto scores =
+        pit::session_scores(recs, groups_[static_cast<std::size_t>(combo_->currentIndex())], store_.levels());
+    if (scores.size() < 2) return 0;
+    long sum = 0;
+    for (const int s : scores) sum += s;
+    const long mean = sum / static_cast<long>(scores.size());
+    return mean < 40 ? 26 : mean > 80 ? 25 : 0;
+}
+
+void SessionDialog::showEvent(QShowEvent* e)
+{
+    ChartDialog::showEvent(e);
+    if (remark) remark(remarkNumber());
 }
 
 void SessionDialog::paintEvent(QPaintEvent*)
@@ -220,7 +246,7 @@ void SessionDialog::paintEvent(QPaintEvent*)
     paintFrame(p);
     sunkenBox(p, 19, 369, 290, 394);
     const auto& recs = store_.sessionRecords();
-    // Fewer than two exercises in the session: an empty chart (Pomocnik speaks; slice 5).
+    // Fewer than two exercises in the session: an empty chart (and the Pomocnik's remark 14).
     if (recs.size() < 2 || combo_->currentIndex() < 0)
         return;
     const auto scores =
