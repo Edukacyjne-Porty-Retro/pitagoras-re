@@ -90,6 +90,55 @@ percent and the date "d.m.yyyy, h:mm" (minutes padded) at client (380, 298) **[o
 when Postępy opens **[code 1000:21e7]** and when the exit summary opens **[code 1090:06e0]**; an
 existing point of the same date stays **[obs: one point after two openings and the exit]**.
 
+## Drukuj wyniki
+
+Wyniki → Drukuj wyniki... (370, also the toolbar's Drukuj) runs `Cmd_PrintResults` 1000:159c
+**[code]**:
+
+- It builds OWL's TPrinter and calls its `InitSetupDialog`, throwing the dialog away, so nothing
+  shows.
+- Then it prints the printout object "Pitagoras Wyniki" (`ResultsPrintout_*`, segment 1008): one
+  page (`GetDialogInfo` sets pages = 1 and asks for the print dialog), through the library's dialogs
+  "Drukowanie wyników" (printer, range, copies) and the progress box.
+- A failure shows "'Pitagoras Wyniki' nie wydrukowany. …" (string 32513 with 32514–32518).
+- Under Wine without a printer the original crashes when the command runs
+  **[obs: work/m6h/d1.png]**, so the page itself was not seen. The rules below are **[code
+  1008:0272]**, read from the code.
+
+The page is in the printer's pixels. *W* × *H* is the printable area (HORZRES × VERTRES).
+
+- Font "Arial CE" with cell height *h* = Round(*H* / 50 × 0.8) and average width
+  *c* = Round(*W* / 120 × 0.8); text drawn on a transparent background, lines in solid black.
+- Column *A* = Round(*W* / 120 × 0.8 × 65), column *B* the same with 85.
+- At (60, 10): "Pitagoras  Postępy w nauce", ten spaces, the weekday (Niedziela … Sobota), ", " and
+  the date dd.mm.yyyy. It is underlined from (60, 10 + text height + 2) to the text's width.
+- Then *y* = 10 + Round(1.5 *h*): "Uczeń: " + the student at x 60. *y* grows by Round(1.5 *h*), then by
+  Round(1.8 *h*).
+- One line per line of the Zadania tree as Tematy shows it ([catalog.md](catalog.md#the-zadania-tree-of-a-scope)),
+  with the "[ids]" removed:
+  - Each character is drawn alone at x, then x grows by its width; x starts at 60.
+  - At `|`, ├, └ and ┌, x is first set to 60 + the width of the line before it as stored, box bytes
+    included. The character is drawn as lines over a row of *h*' = *h* + Round(0.15 *h*), with *m* = *h*' / 2 + *y* − 1:
+    - `|`: from (x, *y*) to (x, *y* + *h*').
+    - ├: the same, and from (x, *m*) to (x + *c* − 2, *m*).
+    - └: from (x, *y*) to (x, *h*' / 2 + *y*), and from (x, *m*) to (x + *c*, *m*).
+    - ┌: from (x, *m*) to (x, *y* + *h*'), and from (x, *m*) to (x + *c* − 2, *m*).
+    
+    It is then drawn as a space. The `*` or `%` mark is skipped.
+  - After the name: the progress "*p* %" at x + 2*c*; a dotted line from x + its width + 40 to *A* − 10
+    at *h* / 2 + *y* + 4; "zadania: *s* % " at *A*; "wynik *r* % " at *B*. *s*, *r* and *p* are the
+    group's solved, score and progress ([totals](#totals-of-a-group)) for the line's ids.
+    *y* grows by Round(1.15 *h*).
+- Last, *y* grows by Round(1.8 *h*) and "WYNIK OGÓLNY: *n* %" goes at x Round(*A* / 5). *n* is the
+  rounded mean of the lines' progress, every line counted, sections included.
+- The page also loads the bitmaps `WTR1_BW` and `WTR2_BW` but never draws them.
+
+The port uses the platform's print dialog (titled "Drukowanie wyników"), as it does for the other
+standard controls. It draws the page with these rules on the printable area.
+`--screen printout [--date yyyy-mm-dd]` draws it on an A4 page at 150 dpi (1240 × 1754). With the
+advanced scope and the test student, ALGEBRA reads 4 % and 57 %, as in Wyniki ogólne, with progress
+2 % **[obs: work/m6h/print-u.png, overall-u.png]**.
+
 ## Windows
 
 All four are modal; Escape and Return do not close them, only the buttons **[obs]**. Geometry in

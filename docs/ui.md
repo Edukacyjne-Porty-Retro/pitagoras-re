@@ -153,6 +153,22 @@ testów (912, also the toolbar's Testy) are in [tests.md](tests.md) (trees `work
 ("Lista przykładów") and the exercise window in example mode are in [textbook.md](textbook.md)
 (trees `work/m6x/a2.tree`, `b1.tree`, `b2.tree`).
 
+## O programie
+
+Pomoc → O programie... (308) runs `Cmd_About` 1000:243d **[code]**. It creates the window with
+`About_Init` 1028:054a and shows it modeless:
+
+- Caption "O programie". The client area is `n_about.bmp` from `GPH.RES` (365 × 400, 24 bpp), which
+  holds all the text (title, version 5.01, authors, copyright, address).
+- The window is centred for a size of 404 × 460, then resized to the picture + 6 by the picture + 24,
+  so it ends up off centre **[code; obs: Wine places it at 310,154, 371 × 424]**. Under Wine the
+  caption is taller than 24 − 3, so the bottom 8 pixels of the picture are cut off
+  **[obs: work/m6h/o1.png, client 365 × 392]**. The port makes the client area exactly the picture.
+- One button, OK (id 150), at 25, 346, 82 × 30 **[obs: work/m6h/o1.tree]**. That is the code's
+  y = window height − 78.
+- F1 opens the help topic `CharProg` (`About_KeyDown` 1028:03d4) **[code]**.
+- `--screen about` draws it.
+
 ## Zakres
 
 Top level at 100,100, 370 × 350 (client 364 × 318): a picture of the two scopes 80,10 180 × 60

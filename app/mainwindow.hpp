@@ -4,6 +4,7 @@
 // bitmap buttons, the sound toggle, the clock, the background picture and the Tematy window in it.
 
 #include "exeresources.hpp"
+#include "printresults.hpp"
 #include "pit/catalog.hpp"
 #include "pit/tests.hpp"
 
@@ -108,6 +109,12 @@ private:
     void setSoundOn(bool on);
     void togglePomocnik(bool on);
     void restoreWindows();
+public:
+    void openAbout();
+    QDialog* about() const { return about_; }
+    // The page Drukuj wyniki prints.
+    ResultsPage resultsPage();
+private:
     void tematyRemark(const pit::Line& ids);
     // Places a new exercise window: where the last one closed, or the original's default.
     void placeExercise(ExerciseWindow* w);
@@ -129,6 +136,7 @@ private:
     SoundChannel* effects_ = nullptr;
     QStringList correctSounds_, wrongSounds_;  // *.snc and *.snw of the data folder
     QPointer<Pomocnik> pomocnik_;
+    QPointer<QDialog> about_;
     // DS:2dac: set by the student dialog and Zakres; the next Zadania selection sends no remark 14.
     bool tematyQuiet_ = false;
     // The last closed exercise window's place, for this run (wpos.dat in the original).

@@ -205,6 +205,12 @@ A help topic by its context string (`--item N` follows its Nth jump), or the con
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen help --topic MenuPasek --png work/help.png
 ```
 
+O programie, or Drukuj wyniki's page on A4 at 150 dpi (`--date` fixes the date):
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --student 'Uczeń' --screen printout --date 2026-12-23 --png work/print.png
+```
+
 A button's tip, as the original draws it:
 
 ```bash

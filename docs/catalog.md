@@ -61,6 +61,25 @@ The list draws each record in a 22-pixel row of the owner-drawn list box, in ali
 Opening a topic (double click or Return) in the Zadania tab opens the chooser; sections open nothing
 **[obs]**.
 
+### The Zadania tree of a scope
+
+The Zadania tab does not show `MTREE.DAT` as stored. `Tematy_ApplyScope` 1000:0365 removes each
+topic for which `Tematy_TopicHasFiles` 1000:3d85 finds no exercise file in the levels that are
+switched on. Sections (lines with `*`) always stay. It then fixes the connectors: for each line *i*
+from the second on, the first ├ of line *i* − 1 becomes └ when line *i* is a section and line
+*i* − 1 has a ├; and the last line's first ├ becomes └ **[code]**. The list it leaves (DS:3cec) is
+also what Drukuj wyniki prints.
+
+- The port keeps a topic when `pit::chooser_entries` (exercises, not examples) is not empty
+  (`pit::shown_tree`, `Session::zadaniaTree`). 1000:3d85 builds its own list with `\ex` and the
+  level digits; that it agrees with the chooser's list is **[unconfirmed]** in general.
+- Checked with only Klasa V ticked: the original shows ALGEBRA (Obliczenia liczbowe, Zadania
+  tekstowe └), GEOMETRIA, PLANIMETRIA (Trójkąt, Czworokąt └), STEREOMETRIA (Graniastosłup └), and
+  the port shows the same lines **[obs: work/m6h/z2.png against the port's main screen]**.
+- With every box ticked no topic is removed, so the tree is as stored.
+- With no test in the scope the Testy tab is hidden, and the black line along the top of the page
+  starts right after Podręcznik (x 248 instead of 373) **[obs: work/m6h/z2.png]**.
+
 ## The chooser
 
 For a topic, the chooser lists files in this order **[code 1020:1be7]**:

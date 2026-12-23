@@ -1,6 +1,8 @@
 #include "mainwindow.hpp"
 
+#include "aboutdialog.hpp"
 #include "helpwindow.hpp"
+#include "printresults.hpp"
 #include "exercisewindow.hpp"
 
 #include "chooserdialog.hpp"
@@ -56,6 +58,8 @@ constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
 constexpr int kCmdTests = 912;     // Wyniki → Wyniki testów (also the toolbar's Testy)
 constexpr int kCmdBackground = 525;
 constexpr int kCmdStdWindows = 515;  // Opcje → Standardowe ustawienia okien
+constexpr int kCmdAbout = 308;       // Pomoc → O programie...
+constexpr int kCmdPrint = 370;       // Wyniki → Drukuj wyniki... and the toolbar's Drukuj
 constexpr int kCmdHelp = 307;        // Pomoc → Pitagoras and the toolbar's Pomoc
 constexpr int kCmdPomocnik = 520;    // Opcje → Pomocnik
 constexpr int kCmdSound = 521;       // Opcje → Dźwięk
@@ -281,7 +285,33 @@ void MainWindow::command(int id)
     } else if (id == kCmdStdWindows)
         restoreWindows();
     else if (id == kCmdHelp)
-        Help::contents();  // hload.bin pit.hlp hlpindex: Help Topics [code 1000:2cf6, 2dcd] (docs/help.md)
+        Help::contents();
+    else if (id == kCmdAbout)
+        openAbout();
+    else if (id == kCmdPrint)
+        printResults(this, resultsPage());  // hload.bin pit.hlp hlpindex: Help Topics [code 1000:2cf6, 2dcd] (docs/help.md)
+}
+
+void MainWindow::openAbout()
+{
+    // Modeless, as the original creates and shows it [code 1000:243d].
+    if (!about_) {
+        about_ = new AboutDialog(session_.folder(), this);
+        about_->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    about_->show();
+    about_->raise();
+}
+
+ResultsPage MainWindow::resultsPage()
+{
+    ResultsPage page;
+    page.student = student_;
+    page.date = QDate::currentDate();
+    for (const pit::TreeNode& n : session_.zadaniaTree())  // as Tematy shows it [code 1060:436f]
+        page.tree.push_back(n.raw);
+    page.totals = [this](const pit::Line& group) { return store_->totals(group); };
+    return page;
 }
 
 QAction* MainWindow::menuAction(int id) const

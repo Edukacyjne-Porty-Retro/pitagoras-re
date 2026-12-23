@@ -62,6 +62,26 @@ std::vector<TreeNode> parse_tree(const Lines& records)
     return out;
 }
 
+std::vector<TreeNode> shown_tree(const std::vector<TreeNode>& nodes,
+                                 const std::function<bool(const TreeNode&)>& has_files)
+{
+    std::vector<TreeNode> out;
+    for (const TreeNode& n : nodes)
+        if (n.section || n.marker == n.raw.size() || has_files(n))
+            out.push_back(n);
+    constexpr char tee = '\xC3', corner = '\xC0';
+    auto has = [](const Line& l, char c) { return l.find(c) != Line::npos; };
+    for (std::size_t i = 1; i < out.size(); ++i) {
+        const bool last = has(out[i].raw, tee) && i + 1 == out.size();
+        const bool beforeSection = has(out[i - 1].raw, tee) && has(out[i].raw, '*');
+        if (last || beforeSection) {
+            Line& l = out[last ? i : i - 1].raw;
+            l[l.find(tee)] = corner;
+        }
+    }
+    return out;
+}
+
 Lines split_ids(const Line& ids)
 {
     Lines out;

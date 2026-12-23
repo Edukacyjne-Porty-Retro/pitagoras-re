@@ -202,7 +202,7 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
 
 void TopicsWindow::reload()
 {
-    lists_[0]->setNodes(pit::parse_tree(session_.bankRecords("MTREE.DAT")));
+    lists_[0]->setNodes(session_.zadaniaTree());  // the scope's topics [code 1000:0365; obs: work/m6h/z2.png]
     barsLive_ = false;
     lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
 }
@@ -214,6 +214,9 @@ void TopicsWindow::setTests(std::vector<pit::TestRow> rows)
     for (const auto& r : tests_) lines.push_back(r.line);
     const int keep = lists_[2]->current();
     lists_[2]->setNodes(pit::parse_tree(lines));
+    // No test in the scope: no Testy tab [obs: work/m6h/z2.png, Klasa V alone].
+    tabs_[2]->setVisible(!tests_.empty());
+    if (tests_.empty() && tab_ == 2) showTab(0);
     if (keep > 0 && keep < static_cast<int>(tests_.size())) lists_[2]->setCurrent(keep);
     update();
 }
@@ -271,7 +274,8 @@ void TopicsWindow::paintEvent(QPaintEvent*)
     textAt(p, 4, 4, QStringLiteral("Tematy"));
     // The page under the tabs: a black and a white line at the top and left.
     // The page's top edge: black right of the tabs, white everywhere but under the open tab [obs].
-    p.drawLine(373, 45, 492, 45);
+    // Without the Testy tab the black line starts after Podręcznik [obs: work/m6h/z2.png].
+    p.drawLine(tabs_[2]->isVisible() ? 373 : 248, 45, 492, 45);
     p.drawLine(2, 45, 2, 446);
     p.setPen(ui::kWhite);
     const int open = 2 + 125 * tab_;

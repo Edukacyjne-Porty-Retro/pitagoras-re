@@ -21,6 +21,7 @@
 #include "session.hpp"
 #include "topicswindow.hpp"
 #include "helpwindow.hpp"
+#include "printresults.hpp"
 #include "pomocnik.hpp"
 #include "zakresdialog.hpp"
 #include "pagelayout.hpp"
@@ -219,6 +220,8 @@ int main(int argc, char** argv)
     const QCommandLineOption backgroundOpt(QStringLiteral("background"),
                                            QStringLiteral("Use this *.btm instead of a random one."),
                                            QStringLiteral("file"));
+    const QCommandLineOption dateOpt(QStringLiteral("date"), QStringLiteral("With --screen printout: the date (yyyy-mm-dd)."),
+                                     QStringLiteral("date"));
     const QCommandLineOption topicOpt(QStringLiteral("topic"), QStringLiteral("The topic for --screen chooser or exercise."),
                                       QStringLiteral("name"));
     const QCommandLineOption typeOpt(QStringLiteral("type"),
@@ -255,7 +258,7 @@ int main(int argc, char** argv)
                                      QStringLiteral("position"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
-    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt,
+    cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt, dateOpt,
                     typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt, toolOpt});
     cli.process(app);
     printOps = cli.isSet(opsOpt);
@@ -335,7 +338,22 @@ int main(int argc, char** argv)
                             }
                     }
                 };
-                if (name == QStringLiteral("help") || name == QStringLiteral("helpcontents")) {
+                if (name == QStringLiteral("printout")) {
+                    // Drukuj wyniki's page on A4 at 150 dpi (1240 × 1754 pixels), white.
+                    QImage page(1240, 1754, QImage::Format_RGB32);
+                    page.fill(Qt::white);
+                    QPainter p(&page);
+                    p.setRenderHint(QPainter::Antialiasing, false);
+                    ResultsPage data = main.resultsPage();
+                    if (cli.isSet(dateOpt)) data.date = QDate::fromString(cli.value(dateOpt), Qt::ISODate);
+                    paintResultsPage(p, page.width(), page.height(), data);
+                    p.end();
+                    return page.save(cli.value(pngOpt)) ? 0 : 1;
+                }
+                if (name == QStringLiteral("about")) {
+                    main.openAbout();
+                    w = main.about();
+                } else if (name == QStringLiteral("help") || name == QStringLiteral("helpcontents")) {
                     // A help topic by its context string (--topic), or the contents of Pit.cnt.
                     if (name == QStringLiteral("help")) {
                         Help::topic(cli.value(topicOpt));
@@ -471,7 +489,7 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, help, helpcontents, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, about, printout, help, helpcontents, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
                     return 2;
                 }
                 // Typed to the end, the exercise closed: the main window instead.

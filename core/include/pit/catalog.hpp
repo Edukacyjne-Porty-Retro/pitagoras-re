@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -27,6 +28,13 @@ struct TreeNode {
 
 // Records up to "/E/" (or the end).
 std::vector<TreeNode> parse_tree(const Lines& records);
+
+// The Zadania tree as Tematy shows it (docs/catalog.md#the-zadania-tree-of-a-scope): the topics for
+// which has_files is false removed (sections stay), then, for each line i from the second on, the
+// first ├ of line i − 1 made └ when line i is a section and line i − 1 has a ├, and the last line's
+// first ├ made └ [code 1000:0365, 1000:3d85].
+std::vector<TreeNode> shown_tree(const std::vector<TreeNode>& nodes,
+                                 const std::function<bool(const TreeNode&)>& has_files);
 
 // The ids of a node, split at ','.
 Lines split_ids(const Line& ids);

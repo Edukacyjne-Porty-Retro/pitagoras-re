@@ -65,6 +65,13 @@ QString Session::word(const char* key)
     return text(pit::wrd_value(wrd_, key));
 }
 
+std::vector<pit::TreeNode> Session::zadaniaTree()
+{
+    return pit::shown_tree(pit::parse_tree(bankRecords("MTREE.DAT")), [this](const pit::TreeNode& n) {
+        return !pit::chooser_entries(data_, levels_, n.ids, false).empty();
+    });
+}
+
 pit::Lines Session::bankRecords(const char* member)
 {
     return data_.records(bank_, member);

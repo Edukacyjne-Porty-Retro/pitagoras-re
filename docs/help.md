@@ -37,7 +37,7 @@ two topics are listed, the window picks one by its mode **[code: the test before
 | Zakres | `OkZakres` | 1010:0023, 1010:00b2 |
 | The chooser | `PrzykWyb` (Przykłady), `ZakZad` | 1020:0032 … 1020:01a5 |
 | Wybór ucznia | `OkWybUcz` | 1028:0023, 1028:032d |
-| (segment 1028) | `CharProg` | 1028:03f6 |
+| O programie (F1) | `CharProg` | 1028:03f6 |
 | The exercise window | `Testy` (test mode), `RozZad`, `OkPrzyk` (example mode) | 1030:078c, 07a5, 07b8 |
 | The hints window | `ZakPod`, `Rozzad` | 1030:2a1b, 1030:2a2e |
 | The exercise toolbar | `PasOkZad`, `OkPrzyk` (example mode) | 1030:e265, 1030:e278 |

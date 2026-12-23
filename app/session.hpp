@@ -28,6 +28,9 @@ public:
 
     // Records of a member of the current bank.
     pit::Lines bankRecords(const char* member);
+    // The Zadania tree as Tematy shows it for the scope (pit::shown_tree): topics without exercise
+    // files in the switched-on levels left out.
+    std::vector<pit::TreeNode> zadaniaTree();
 
 private:
     QString folder_;

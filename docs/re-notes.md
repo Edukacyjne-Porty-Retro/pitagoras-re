@@ -230,7 +230,7 @@ Rules in [answers.md](answers.md).
 - `PIT.CFG`: read at 1000:30a6, written at 1000:4ac9, eight fields (globals 1130:4142, 4104, 4105,
   3cdc, 2e66 (2 bytes), 3414, 33fc, 341a).
 - `PIT.WTS`: 10c8:000a opens it with record size 1 and reads one byte; only success matters.
-- `ZK.DAT`: 1008:0048 reads 11 bytes into a dialog object at +0x0e; also used at 1010:00c6, 1010:0dd3.
+- `ZK.DAT`: `ResultsPrintout_Init` 1008:0048 (the Drukuj wyniki printout, [results.md](results.md#drukuj-wyniki)) reads 11 bytes into its object at +0x0e; also used at 1010:00c6, 1010:0dd3.
 
 ## Catalog: Zakres, levels, chooser [Ghidra 1010, 1020, 10a0]
 

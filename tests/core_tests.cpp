@@ -559,6 +559,25 @@ void test_catalog()
           "catalog: PIT.WRD values by key");
 }
 
+void test_shown_tree()
+{
+    // Klasa V alone in the basic scope [obs: work/m6h/z2.png]: the topics without files go, the line
+    // before a section and the last line turn their ├ into └.
+    const pit::Lines lines = {"\xDA *A[1,2,3]", "|     \xC3 %One[1]", "|     \xC3 %Two[2]", "|     \xC0 %Three[3]",
+                              "\xC0 *B[4,5]", "      \xC3 %Four[4]", "      \xC0 %Five[5]", "/E/"};
+    const auto shown = pit::shown_tree(pit::parse_tree(lines), [](const pit::TreeNode& n) {
+        return n.ids == "1" || n.ids == "2" || n.ids == "4";
+    });
+    check(shown.size() == 5, "topics without files are removed, sections stay");
+    if (shown.size() == 5) {
+        check(shown[2].raw == "|     \xC0 %Two[2]", "the topic before a section ends its branch");
+        check(shown[4].raw == "      \xC0 %Four[4]", "the last topic ends its branch");
+        check(shown[1].raw == "|     \xC3 %One[1]", "other topics keep their tee");
+    }
+    check(pit::shown_tree(pit::parse_tree(lines), [](const pit::TreeNode&) { return true; }).size() == 7,
+          "with every topic's files the tree is as stored");
+}
+
 void test_answer_field()
 {
     // Key sequences typed into the original under Wine (docs/answers.md#the-answer-field).
@@ -989,6 +1008,7 @@ int main()
     test_answers();
     test_scoring();
     test_answer_field();
+    test_shown_tree();
     test_results();
     test_tests();
     test_help();

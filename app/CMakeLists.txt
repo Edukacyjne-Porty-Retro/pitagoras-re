@@ -1,4 +1,4 @@
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets PrintSupport)
 # Sound is optional: without Qt Multimedia the program is silent (docs/media.md).
 find_package(Qt6 6.5 QUIET COMPONENTS Multimedia)
 qt_standard_project_setup()
@@ -39,8 +39,10 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     pagelayout.hpp
     pagepainter.cpp
     pagepainter.hpp
+    aboutdialog.cpp
     helpwindow.cpp
     pomocnik.cpp
+    printresults.cpp
     pomocnik.hpp
     sounds.cpp
     sounds.hpp
@@ -51,7 +53,7 @@ qt_add_resources(pitagoras fonts
     BASE ${PROJECT_SOURCE_DIR}/third_party/wine-fonts
     FILES ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/vgasyse.fon
 )
-target_link_libraries(pitagoras PRIVATE pit_core Qt6::Core Qt6::Gui Qt6::Widgets)
+target_link_libraries(pitagoras PRIVATE pit_core Qt6::Core Qt6::Gui Qt6::Widgets Qt6::PrintSupport)
 if(TARGET Qt6::Multimedia)
     target_link_libraries(pitagoras PRIVATE Qt6::Multimedia)
     target_compile_definitions(pitagoras PRIVATE PIT_HAVE_MULTIMEDIA)
