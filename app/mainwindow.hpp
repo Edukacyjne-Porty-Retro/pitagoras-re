@@ -64,9 +64,16 @@ public:
     // Chooses a student as OK in "Wybór ucznia" does.
     void setStudent(const QString& name);
 
-    // Starts the Pomocnik as the original does once its main window is up (message 0x5a9).
+    // Restores what the last run left (the window's place and size, the sound, the Pomocnik, the last
+    // student) and keeps it from now on (docs/ui.md#kept-between-runs). Without it, as in screen
+    // tests, every run starts as the original does.
+    void keepSettings();
+
+    // Starts the Pomocnik as the original does once its main window is up (message 0x5a9), unless
+    // the last run ended without it.
     void startPomocnik();
     Pomocnik* pomocnik() const;
+    bool pomocnikTicked() const;  // Opcje → Pomocnik's check mark
     // The student dialog at start: as chooseStudent, with the Pomocnik's greeting remark 27.
     void chooseStudentAtStart();
     // Sends a remark to the Pomocnik, stopping this window's sound first (docs/media.md#remarks).
@@ -100,8 +107,10 @@ public:
 protected:
     void closeEvent(QCloseEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
+    bool eventFilter(QObject* o, QEvent* e) override;
 
 private:
+    void keep(const QString& key, const QVariant& value);
     void buildMenu(const ExeResources& res);
     void buildToolbar(const ExeResources& res);
     void refreshTests();
@@ -132,11 +141,14 @@ private:
     Background* background_ = nullptr;
     TopicsWindow* topics_ = nullptr;
     ui::BitmapButton* soundButton_ = nullptr;
-    // Dźwięk: on at every start, never saved (DS:3cdc).
+    // Dźwięk: on at the first start; the original's never saves it (DS:3cdc).
     bool soundOn_ = true;
     SoundChannel* effects_ = nullptr;
     QStringList correctSounds_, wrongSounds_;  // *.snc and *.snw of the data folder
     QPointer<Pomocnik> pomocnik_;
+    bool keepsSettings_ = false;
+    bool pomocnikAtStart_ = true;
+    bool quitting_ = false;  // the whole program is closing: windows closed now were not closed by the user
     QPointer<QDialog> about_;
     // DS:2dac: set by the student dialog and Zakres; the next Zadania selection sends no remark 14.
     bool tematyQuiet_ = false;

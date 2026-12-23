@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QWheelEvent>
 #include <QPainter>
 #include <QPointer>
 
@@ -309,6 +310,17 @@ void onReturn(QWidget* widget, std::function<void()> action)
     f->action = std::move(action);
     widget->installEventFilter(f);
     takesReturn(widget);
+}
+
+int wheelLines(const QWheelEvent& e, int& rest)
+{
+    constexpr int kNotch = 120;
+    const int delta = -e.angleDelta().y() * QApplication::wheelScrollLines();
+    if ((delta < 0) != (rest < 0)) rest = 0;  // turned back
+    rest += delta;
+    const int lines = rest / kNotch;
+    rest -= lines * kNotch;
+    return lines;
 }
 
 void installOriginalKeys()

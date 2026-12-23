@@ -128,11 +128,15 @@ cmake -S . -B build-core -DPIT_BUILD_APP=OFF && cmake --build build-core
 ```
 
 The main window or the student dialog drawn by the port, for comparing with a screenshot of the
-original (`--background` picks the `*.btm` instead of a random one):
+original (`--background` picks the `*.btm` instead of a random one, `--size WxH` resizes the window first):
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen main --background tlopit2.btm --png work/main.png
 ```
+
+`--wheel N,X,Y` turns the wheel N notches down at X,Y of the window drawn. With `--screen main`,
+`--keep-settings` restores and saves the window and options as a normal run does and prints them
+(use a scratch `XDG_CONFIG_HOME`), and `--close-pomocnik` closes the Pomocnik as its own button does.
 
 A results window (`summary`, `overall`, `session`, `progress`) for a student; `--student NAME` loads
 the student from `userlist.pit` in the app's data folder (point `XDG_DATA_HOME` at a scratch folder

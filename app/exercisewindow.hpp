@@ -132,6 +132,7 @@ protected:
     void paintClient(QPainter& p) override;
     void resizeEvent(QResizeEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
 
 private:
     class Page;
@@ -140,6 +141,8 @@ private:
     ui::BitmapButton* down_;
     std::vector<std::string> pictures_;
     Page* page_;
+    int bottom_ = 0;  // where the shown text ends
+    int wheelRest_ = 0;
     QScrollBar* hbar_;
     const PageFonts& fonts_;
 };

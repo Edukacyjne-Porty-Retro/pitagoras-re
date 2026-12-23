@@ -42,6 +42,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
 
@@ -58,6 +59,7 @@ private:
     pit::Line link_;  // the `.ex` code, spaces removed
     std::vector<int> heights_;
     int first_ = 1;
+    int wheelRest_ = 0;
     ui::BitmapButton* examples_ = nullptr;
     Page* page_ = nullptr;
     QScrollBar* vbar_ = nullptr;

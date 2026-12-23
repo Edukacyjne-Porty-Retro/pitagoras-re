@@ -4,6 +4,8 @@
 #include "sounds.hpp"
 
 #include <QCloseEvent>
+#include <QFontDatabase>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QScreen>
@@ -20,6 +22,16 @@ namespace {
 constexpr QSize kClient(133, 161);
 constexpr QPoint kAnimation(8, 0);
 constexpr int kTickMs = 150;
+
+// The window's fixed size. The original's 133 pixels leave no room for the caption beside the
+// buttons of today's title bars, whose width a program cannot ask for: about four buttons' worth,
+// each as wide as the title bar is high, is kept free.
+QSize windowSize(const QString& title)
+{
+    const QFontMetrics fm(QFontDatabase::systemFont(QFontDatabase::TitleFont));
+    const int button = std::max(32, fm.height() * 2);
+    return {std::max(kClient.width(), fm.horizontalAdvance(title) + 4 * button), kClient.height()};
+}
 
 // The animations, numbered as in HELP.BIN's table (1 = z-a … 7 = z-z) [data 0x42d8ac].
 const char* const kClips[] = {"", "z-a", "z-d", "z-g", "z-n", "z-s", "z-w", "z-z"};
@@ -41,12 +53,12 @@ constexpr Remark kRemarks[] = {
 
 }  // namespace
 
-Pomocnik::Pomocnik(const QString& folder, QWidget* parent)
+Pomocnik::Pomocnik(const QString& folder, bool silent, QWidget* parent)
     : QWidget(parent, Qt::Tool | Qt::WindowStaysOnTopHint), folder_(folder)
 {
     // The caption has a trailing space, as the original's form [data].
     setWindowTitle(QStringLiteral("Pomocnik "));
-    setFixedSize(kClient);
+    setFixedSize(windowSize(windowTitle()));
     setAttribute(Qt::WA_DeleteOnClose);
     voice_ = new SoundChannel(this);
     tick_ = new QTimer(this);
@@ -68,9 +80,9 @@ Pomocnik::Pomocnik(const QString& folder, QWidget* parent)
     const QRect s = screen ? screen->geometry() : QRect(0, 0, 1024, 768);
     // The frame is not known before the window is shown; a tool window's is 8 wide and 36 high
     // on the original's screen (149 x 197 for the 133 x 161 client) [obs: window tree].
-    move(s.right() + 1 - (kClient.width() + 16) - 40, 30);
+    move(s.right() + 1 - (width() + 16) - 40, 30);
     play(QString::fromLatin1(kClips[5]));
-    voice(14);
+    if (!silent) voice(14);
     counter_ = 15;
 }
 
@@ -127,12 +139,17 @@ void Pomocnik::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
     p.fillRect(rect(), Qt::white);
-    if (frame_ < static_cast<int>(clip_.frames.size())) p.drawImage(kAnimation, clip_.frames[static_cast<std::size_t>(frame_)]);
+    // The original's client area, centred in the wider window.
+    const QPoint origin((width() - kClient.width()) / 2, 0);
+    if (frame_ < static_cast<int>(clip_.frames.size()))
+        p.drawImage(origin + kAnimation, clip_.frames[static_cast<std::size_t>(frame_)]);
 }
 
 void Pomocnik::closeEvent(QCloseEvent* e)
 {
-    // FormClose (0x42cad8) only stops the sound; Pitagoras is not told [code].
+    // FormClose (0x42cad8) only stops the sound [code]; the port also tells the main window, which
+    // unticks Opcje → Pomocnik (docs/media.md#the-port).
     stopVoice();
     e->accept();
+    if (closed) closed();
 }

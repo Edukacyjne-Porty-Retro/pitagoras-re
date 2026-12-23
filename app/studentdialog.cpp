@@ -36,7 +36,7 @@ QString defaultName(const QString& folder)
 
 }  // namespace
 
-StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget* parent)
+StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget* parent, const QString& last)
     : QDialog(parent), store_(store)
 {
     ui::useOriginalKeys(this);
@@ -50,7 +50,7 @@ StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget
     auto* prompt = new QLabel(QStringLiteral("Wybierz ucznia z listy lub dopisz nowego:"), this);
     prompt->move(39, 24);
 
-    edit_ = new QLineEdit(defaultName(folder), this);
+    edit_ = new QLineEdit(store.names().contains(last) ? last : defaultName(folder), this);
     edit_->setGeometry(30, 57, 256, 23);
     edit_->selectAll();
     list_ = new QListWidget(this);

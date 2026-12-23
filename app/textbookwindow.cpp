@@ -9,6 +9,7 @@
 #include <QKeyEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QWheelEvent>
 
 #include <algorithm>
 
@@ -211,6 +212,15 @@ void TextbookWindow::keyPressEvent(QKeyEvent* e)
     case Qt::Key_F1: Help::topic(QStringLiteral("Rozzad")); break;
     default: QWidget::keyPressEvent(e); return;
     }
+}
+
+void TextbookWindow::wheelEvent(QWheelEvent* e)
+{
+    // The port's own: a line of the wheel is one record, as an arrow step, and a notch passes no
+    // more than a page.
+    const int page = pageRecords();
+    if (const int lines = std::clamp(ui::wheelLines(*e, wheelRest_), -page, page)) scrollTo(first_ + lines);
+    e->accept();
 }
 
 void TextbookWindow::resizeEvent(QResizeEvent* e)

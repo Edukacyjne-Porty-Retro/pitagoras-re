@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QKeyEvent>
+#include <QWheelEvent>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPalette>
@@ -463,6 +464,19 @@ void HintsWindow::keyPressEvent(QKeyEvent* e)
     InnerWindow::keyPressEvent(e);
 }
 
+void HintsWindow::wheelEvent(QWheelEvent* e)
+{
+    // The port's own: a line of the wheel is an arrow step, but unlike the arrows it stops at the
+    // end of the text.
+    const int last = std::max(page_->dy, bottom_ - hbar_->y());
+    const int dy = std::clamp(page_->dy + ui::wheelLines(*e, wheelRest_) * kLineStep, 0, last);
+    if (dy != page_->dy) {
+        page_->dy = dy;
+        page_->update();
+    }
+    e->accept();
+}
+
 void HintsWindow::paintClient(QPainter& p)
 {
     InnerWindow::paintClient(p);
@@ -473,6 +487,7 @@ void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
 {
     page_->ops.clear();
     page_->dx = page_->dy = 0;
+    bottom_ = 0;
     hbar_->setValue(0);
     pictures_.clear();
     const std::size_t shown = paging && revealed < paging->shown.size() ? paging->shown[revealed] : 0;
@@ -488,6 +503,7 @@ void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
                             inside ? nullptr : &pictures_);
         // The rule where the next page would start (render.md#text-lines, the [NX] row).
         if (pit::classify(block.back()).cls != pit::LineClass::Page) pageRule(y, page_->ops, width);
+        bottom_ = y;
     }
     button_->setEnabled(paging && revealed < paging->costs.size());
     page_->update();

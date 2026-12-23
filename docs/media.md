@@ -161,8 +161,13 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
 - Sound: `app/sounds.cpp` plays WAV files with Qt Multimedia (`QSoundEffect`), one at a time
   like `sndPlaySound`; without Qt Multimedia the program builds and stays silent.
 - The Pomocnik: `app/pomocnik.cpp` is a window of the program itself (no second process), with
-  the original's size, place, timer, table and drop rules; it reads the AVI frames itself
+  the original's height, place, timer, table and drop rules. It is wider than the original's 133
+  pixels, so that the caption fits beside the buttons of today's title bars, with the animation
+  centred; the width is an estimate, as a program cannot ask for the title bar's. It reads the AVI frames itself
   (`app/avi.cpp`, uncompressed 24-bit only, which is all the data has).
+- Unlike the original, closing the Pomocnik with its own button unticks Opcje → Pomocnik, so one
+  choice brings it back; the sound and the Pomocnik are kept between runs
+  ([ui.md](ui.md#kept-between-runs)).
 - Window positions: the port keeps the last closed exercise window's place and size in memory for
   the run (not in a file, as the original's lasts only one run anyway); 515 forgets it with the
   original's boxes. The port's exercise window is not resizable, so only its place is restored

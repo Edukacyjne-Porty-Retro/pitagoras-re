@@ -37,11 +37,14 @@
 #include "pit/picture.hpp"
 #include "pit/version.hpp"
 
+#include <QAction>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QKeyEvent>
+#include <QWheelEvent>
 #include <QMouseEvent>
 #include <QLabel>
 #include <QMainWindow>
@@ -273,7 +276,17 @@ int main(int argc, char** argv)
                                     QStringLiteral("With --screen: press KEY (Escape, Return, Tab, F9, ...) in the first modal "
                                                    "window that opens, or else in the main window; repeatable."),
                                     QStringLiteral("KEY"));
-    cli.addOptions({keyOpt});
+    const QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("With --screen: resize the window to WxH before drawing it."),
+                                     QStringLiteral("WxH"));
+    const QCommandLineOption wheelOpt(QStringLiteral("wheel"),
+                                      QStringLiteral("With --screen: turn the wheel N notches down (negative: up) at X,Y of the window."),
+                                      QStringLiteral("N,X,Y"));
+    const QCommandLineOption keepOpt(QStringLiteral("keep-settings"),
+                                     QStringLiteral("With --screen main: restore and save the window and options as a normal run "
+                                                    "does, and close the main window at the end."));
+    const QCommandLineOption closeHelperOpt(QStringLiteral("close-pomocnik"),
+                                            QStringLiteral("With --screen main: start the Pomocnik and close it by its own button."));
+    cli.addOptions({keyOpt, sizeOpt, wheelOpt, keepOpt, closeHelperOpt});
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt, dateOpt,
                     typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt, toolOpt});
     cli.process(app);
@@ -314,6 +327,10 @@ int main(int argc, char** argv)
             if (cli.isSet(screenOpt)) {
                 const QString name = cli.value(screenOpt);
                 QWidget* w = &main;
+                if (cli.isSet(keepOpt)) {
+                    main.keepSettings();
+                    main.startPomocnik();
+                }
                 if (cli.isSet(studentOpt))
                     main.setStudent(cli.value(studentOpt));
                 StudentDialog dlg(data, main.store(), &main);
@@ -357,7 +374,14 @@ int main(int argc, char** argv)
                 });
                 closer.start(10);
                 // --command: menu commands (by id; -306 is the toolbar's Kalkulat.), run in order.
-                for (const QString& c : cli.values(commandOpt)) main.command(c.toInt());
+                for (const QString& c : cli.values(commandOpt)) {
+                    // A menu item as a click on it, which also flips its check mark.
+                    QAction* item = nullptr;
+                    for (QAction* a : main.findChildren<QAction*>())
+                        if (a->data().isValid() && a->data().toInt() == c.toInt()) item = a;
+                    if (item) item->trigger();
+                    else main.command(c.toInt());
+                }
                 if (!keysPressed && name == QLatin1String("main")) {
                     keysPressed = true;
                     press(&main);
@@ -567,8 +591,48 @@ int main(int argc, char** argv)
                 if (exercise && (!exerciseAlive || exercise->isHidden())) w = &main;
                 w->show();
                 QApplication::processEvents();
-                return w->grab().save(cli.value(pngOpt)) ? 0 : 1;
+                if (cli.isSet(sizeOpt)) {
+                    const QStringList wh = cli.value(sizeOpt).split(u'x');
+                    if (wh.size() != 2 || wh[0].toInt() <= 0 || wh[1].toInt() <= 0) {
+                        std::fputs("pitagoras: --size expects WIDTHxHEIGHT\n", stderr);
+                        return 2;
+                    }
+                    w->resize(wh[0].toInt(), wh[1].toInt());
+                    QApplication::processEvents();
+                }
+                if (cli.isSet(wheelOpt)) {
+                    const QStringList v = cli.value(wheelOpt).split(u',');
+                    const QPoint at(v.value(1).toInt(), v.value(2).toInt());
+                    QWidget* to = w->childAt(at) ? w->childAt(at) : w;
+                    const int step = v.value(0).toInt() < 0 ? 120 : -120;
+                    for (int k = 0; k < std::abs(v.value(0).toInt()); ++k) {
+                        // Up to the first widget that takes it, as Qt does itself only for the platform's events.
+                        for (QWidget* t = to; t; t = t->isWindow() ? nullptr : t->parentWidget()) {
+                            QWheelEvent ev(t->mapFrom(w, QPointF(at)), w->mapToGlobal(QPointF(at)), {}, QPoint(0, step),
+                                           Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                            ev.ignore();
+                            QApplication::sendEvent(t, &ev);
+                            if (ev.isAccepted()) break;
+                        }
+                    }
+                }
+                if (cli.isSet(closeHelperOpt)) {
+                    if (!main.pomocnik()) main.startPomocnik();
+                    if (main.pomocnik()) main.pomocnik()->close();
+                }
+                const bool saved = w->grab().save(cli.value(pngOpt));
+                if (cli.isSet(keepOpt)) {
+                    std::fprintf(stderr, "main: %d,%d %dx%d, sound %s, Pomocnik %s\n", main.x(), main.y(), main.width(), main.height(),
+                                 main.soundOn() ? "on" : "off", main.pomocnikTicked() ? "on" : "off");
+                    // As the user closes it; with a student the summary comes first.
+                    main.close();
+                    QElapsedTimer t;
+                    t.start();
+                    while (main.isVisible() && t.elapsed() < 5000) QApplication::processEvents(QEventLoop::AllEvents, 20);
+                }
+                return saved ? 0 : 1;
             }
+            main.keepSettings();
             main.show();
             main.startPomocnik();
             QTimer::singleShot(0, &main, [&main] {

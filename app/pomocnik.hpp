@@ -8,16 +8,21 @@
 #include <QString>
 #include <QWidget>
 
+#include <functional>
+
 class QTimer;
 class SoundChannel;
 
 class Pomocnik : public QWidget {
 public:
-    explicit Pomocnik(const QString& folder, QWidget* parent = nullptr);
+    // silent: the greeting is not spoken (the port keeps the sound switched off between runs).
+    Pomocnik(const QString& folder, bool silent, QWidget* parent);
     ~Pomocnik() override;
 
     // Message 0x464: remark `number`; `silent` is the original's lParam (sound off).
     void remark(int number, bool silent);
+    // Called when the window closes, also by its own button.
+    std::function<void()> closed;
     // Message 0x465 and FormClose: stop the voice.
     void stopVoice();
     // The animation's frame shown now (for --screen pomocnik).

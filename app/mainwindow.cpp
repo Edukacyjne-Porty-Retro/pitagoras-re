@@ -21,6 +21,7 @@
 #include "pit/results.hpp"
 
 #include <QAction>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
 #include <QLabel>
@@ -28,6 +29,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QSettings>
 #include <QPainter>
 #include <QRandomGenerator>
 #include <QTime>
@@ -42,10 +44,13 @@
 
 namespace {
 
-// The main window's client area below the menu, and the toolbar strip (docs/ui.md).
+// The main window's client area below the menu as it starts, and the toolbar strip (docs/ui.md).
 constexpr int kClientWidth = 966;
 constexpr int kClientHeight = 665;
 constexpr int kToolbarHeight = 49;
+// The smallest client area: the toolbar with the clock, and the Tematy window with its margin.
+constexpr int kMinWidth = 640;
+constexpr int kMinHeight = kToolbarHeight + 10 + 568 + 5;
 const QColor kFace(192, 192, 192);
 const QColor kNoPicture(101, 145, 190);  // the brush 1050:0385 paints without a picture
 
@@ -70,12 +75,26 @@ constexpr int kCmdCalculator = 306;  // Narzędzia → Kalkulator
 // (docs/tools.md); not a menu id.
 constexpr int kCmdCalculatorButton = -306;
 
-// The client area: the button face, with a white line along its top and left edges [obs].
+// Settings kept between runs (docs/ui.md#kept-between-runs).
+const QString kKeyGeometry = QStringLiteral("mainWindow");
+const QString kKeySound = QStringLiteral("sound");
+const QString kKeyPomocnik = QStringLiteral("pomocnik");
+const QString kKeyStudent = QStringLiteral("student");
+
+// The client area: the button face, with a white line along its top and left edges [obs]. The work
+// area follows its size.
 class Client : public QWidget {
 public:
     using QWidget::QWidget;
+    void setWorkArea(QWidget* w)
+    {
+        workArea_ = w;
+        placeWorkArea();
+    }
+    QSize sizeHint() const override { return {kClientWidth, kClientHeight}; }
 
 protected:
+    void resizeEvent(QResizeEvent*) override { placeWorkArea(); }
     void paintEvent(QPaintEvent*) override
     {
         QPainter p(this);
@@ -84,6 +103,15 @@ protected:
         p.drawLine(0, 0, width() - 1, 0);
         p.drawLine(0, 0, 0, height() - 1);
     }
+
+private:
+    // As high as the whole client area, so its last 49 rows are out of sight (docs/ui.md).
+    void placeWorkArea()
+    {
+        if (workArea_) workArea_->setGeometry(0, kToolbarHeight, width(), height());
+    }
+
+    QWidget* workArea_ = nullptr;
 };
 
 // The clock: HH:MM:SS in aliased Arial 13 px, 2 px from the left, digits from 3 px below the top
@@ -150,11 +178,12 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     const QString& folder = session.folder();
     setWindowTitle(QStringLiteral("Pitagoras"));
     auto* client = new Client(this);
-    client->setFixedSize(kClientWidth, kClientHeight);
+    client->setMinimumSize(kMinWidth, kMinHeight);
+    client->resize(kClientWidth, kClientHeight);
     setCentralWidget(client);
 
     background_ = new Background(folder, background, client);
-    background_->setGeometry(0, kToolbarHeight, kClientWidth, kClientHeight);
+    client->setWorkArea(background_);
     topics_ = new TopicsWindow(session, res, background_);
     topics_->move(5, 10);
     connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
@@ -177,6 +206,7 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     refreshTests();
     buildMenu(res);
     buildToolbar(res);
+    resize(sizeHint());
     move(25, 25);
 }
 
@@ -344,9 +374,32 @@ QAction* MainWindow::menuAction(int id) const
     return nullptr;
 }
 
+void MainWindow::keepSettings()
+{
+    const QSettings settings;
+    restoreGeometry(settings.value(kKeyGeometry).toByteArray());
+    setSoundOn(settings.value(kKeySound, true).toBool());
+    pomocnikAtStart_ = settings.value(kKeyPomocnik, true).toBool();
+    keepsSettings_ = true;
+    qApp->installEventFilter(this);
+}
+
+void MainWindow::keep(const QString& key, const QVariant& value)
+{
+    if (keepsSettings_) QSettings().setValue(key, value);
+}
+
+bool MainWindow::eventFilter(QObject* o, QEvent* e)
+{
+    // Quitting closes every window, the Pomocnik perhaps before this one.
+    if (o == qApp && e->type() == QEvent::Quit) quitting_ = true;
+    return QMainWindow::eventFilter(o, e);
+}
+
 void MainWindow::setSoundOn(bool on)
 {
     soundOn_ = on;
+    keep(kKeySound, on);
     if (QAction* a = menuAction(kCmdSound)) a->setChecked(on);
     if (soundButton_ && soundButton_->isChecked() == on) {
         const QSignalBlocker block(soundButton_);
@@ -358,7 +411,7 @@ void MainWindow::setSoundOn(bool on)
 void MainWindow::startPomocnik()
 {
     // Message 0x5a9 (1000:01b3): run the Pomocnik and check Opcje → Pomocnik.
-    togglePomocnik(true);
+    togglePomocnik(pomocnikAtStart_);
 }
 
 Pomocnik* MainWindow::pomocnik() const
@@ -366,13 +419,24 @@ Pomocnik* MainWindow::pomocnik() const
     return pomocnik_;
 }
 
+bool MainWindow::pomocnikTicked() const
+{
+    const QAction* a = menuAction(kCmdPomocnik);
+    return a && a->isChecked();
+}
+
 void MainWindow::togglePomocnik(bool on)
 {
     // 1000:1464. Off: stop its sound and close it. On: start it unless it is there.
     if (QAction* a = menuAction(kCmdPomocnik)) a->setChecked(on);
+    keep(kKeyPomocnik, on);
     if (on) {
         if (!pomocnik_) {
-            pomocnik_ = new Pomocnik(session_.folder(), this);
+            pomocnik_ = new Pomocnik(session_.folder(), !soundOn_, this);
+            pomocnik_->closed = [this] {
+                if (QAction* a = menuAction(kCmdPomocnik)) a->setChecked(false);
+                if (!quitting_) keep(kKeyPomocnik, false);
+            };
             pomocnik_->show();
         }
     } else if (pomocnik_) {
@@ -420,6 +484,10 @@ void MainWindow::restoreWindows()
     QMessageBox::information(this, QStringLiteral("Informacja"),
                              QString::fromUtf8("Zostały przywrócone standardowe ustawienia okien."));
     exercisePos_.reset();
+    // The port keeps the main window's place and size too.
+    if (isMaximized() || isFullScreen()) showNormal();
+    resize(sizeHint());
+    move(25, 25);
 }
 
 void MainWindow::placeExercise(ExerciseWindow* w)
@@ -481,10 +549,13 @@ void MainWindow::chooseStudentAtStart()
 void MainWindow::chooseStudent(bool atStart)
 {
     tematyQuiet_ = true;  // 1028:1056
-    StudentDialog dlg(session_.folder(), *store_, this);
+    StudentDialog dlg(session_.folder(), *store_, this,
+                      keepsSettings_ ? QSettings().value(kKeyStudent).toString() : QString());
     if (atStart) remark(27);  // 1028:1a8d
-    if (dlg.exec() == QDialog::Accepted)
+    if (dlg.exec() == QDialog::Accepted) {
         setStudent(dlg.student());
+        keep(kKeyStudent, dlg.student());
+    }
 }
 
 void MainWindow::setStudent(const QString& name)
@@ -499,8 +570,10 @@ void MainWindow::exitProgram()
     remark(28);
     if (store_->active()) {
         SummaryDialog dlg(session_, *store_, this);
-        if (dlg.exec() != QDialog::Accepted)
+        if (dlg.exec() != QDialog::Accepted) {
+            quitting_ = false;
             return;
+        }
         store_->save();
     }
     leaving_ = true;
@@ -511,7 +584,9 @@ void MainWindow::closeEvent(QCloseEvent* e)
 {
     if (leaving_ || !store_->active()) {
         store_->save();
+        keep(kKeyGeometry, saveGeometry());
         // Message 0x4c7 ends the Pomocnik (1000:3287).
+        quitting_ = true;
         if (pomocnik_) pomocnik_->close();
         e->accept();
         return;

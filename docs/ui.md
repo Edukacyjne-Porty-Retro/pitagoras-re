@@ -79,6 +79,8 @@ The background (1050:0090) **[code 1050:0090, 1050:0385, 10a0:2332]**:
   nearest-neighbour stretch that samples the source at pixel centres (all but 38 of 188 496 pixels in
   the right part of the screen, which the dialogs leave visible).
 - The menu item Tło (525) switches the picture off and on.
+- The port's main window starts with the original's 966 × 665 client area and can be resized down to
+  640 × 632; the picture is stretched again by the same rule. Tematy keeps its place and size.
 
 Two more 46 × 46 buttons exist but are hidden (at 181 and 290): alternatives for the Testy and Notes
 places **[unconfirmed]**.
@@ -187,6 +189,21 @@ macOS have none, so the port bundles Wine's free System font for code page 1250
 (`third_party/wine-fonts/vgasyse.fon`, 16 pixels, average width 7, LGPL-2.1-or-later, with its source)
 and draws its glyph bitmaps itself (`app/systemfont.cpp`). The Zakres headings are drawn in it too.
 The container's Debian Wine lacks Wine's fonts, so the captures show a fontconfig substitute there.
+
+## Kept between runs
+
+The original starts every run with the same main window, the sound on and the Pomocnik shown
+([media.md](media.md)). The port keeps these in its settings, beside the scope and the data folder
+(`MainWindow::keepSettings`): the main window's place when it closes, the others when they change.
+
+| Setting | What |
+|---|---|
+| `mainWindow` | the main window's place and size, also maximised; Opcje → Standardowe ustawienia okien returns it to 25,25 and 966 × 665 |
+| `sound` | Dźwięk; when off, the Pomocnik does not speak its greeting either |
+| `pomocnik` | whether the Pomocnik is shown |
+| `student` | the student chosen last, offered in Wybór ucznia while the list has that name; otherwise the name in `PIT.NAM` |
+
+`--screen` runs neither read nor save them, unless `--keep-settings` is given.
 
 ## After choosing a student
 

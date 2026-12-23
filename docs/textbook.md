@@ -66,6 +66,8 @@ lines from there (`TextPage_VScroll` 1030:3c0a) **[code; obs]**:
   and 1000 **[obs: e3, g1, g2; work/m6y/s9, c9, u9]**. Fitted as above **[unconfirmed: the code]**.
 - The colour in force at the top is the last `.textcolor` before it: a heading right after its
   colour line stays red when the colour line is passed **[obs: e2]**.
+- The port adds the mouse wheel over the whole page: one record per line of the wheel (three a notch
+  by default). In the hints window (Wskazówki) a line is one arrow step, and the wheel stops at the end of the text.
 - The original's vertical scroll bar runs from 0 to 100; the port's runs over the records
   **[unconfirmed: the mapping]**. What the horizontal bar scrolls is **[unconfirmed]**; the port
   scrolls the page sideways by pixels.

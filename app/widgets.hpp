@@ -16,6 +16,7 @@
 #include <QWidget>
 
 class QPainter;
+class QWheelEvent;
 
 namespace ui {
 
@@ -99,6 +100,10 @@ void takesReturn(QWidget* widget);
 // Return on `widget` runs `action` (and goes no further).
 void onReturn(QWidget* widget, std::function<void()> action);
 void installOriginalKeys();
+
+// The lines a wheel event scrolls down (up when negative), by the platform's lines per notch. `rest`
+// carries the parts of a line fine wheels and touchpads send, between events.
+int wheelLines(const QWheelEvent& e, int& rest);
 
 void showTip(const QString& text, const QPoint& globalPointer);
 void hideTip();
