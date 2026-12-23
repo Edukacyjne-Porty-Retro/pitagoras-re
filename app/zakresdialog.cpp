@@ -42,6 +42,7 @@ ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWi
 
     picture_ = new ui::BitmapButton(res.bitmap(QStringLiteral("ZKR1")), {}, this);
     picture_->move(80, 10);
+    picture_->setTabStop();
     connect(picture_, &QAbstractButton::clicked, this, [this] {
         scope_.scope = scope_.scope == 2 ? 1 : 2;
         refresh();
@@ -49,6 +50,7 @@ ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWi
     for (int k = 0; k < 5; ++k) {
         boxes_[k] = new ui::BitmapButton(res.bitmap(QStringLiteral("D1301")), {}, this);
         boxes_[k]->move(38, 100 + 30 * k);
+        boxes_[k]->setTabStop();
         connect(boxes_[k], &QAbstractButton::clicked, this, [this, k] {
             const int i = (scope_.scope == 2 ? 5 : 0) + k;
             scope_.checked[static_cast<std::size_t>(i)] = !scope_.checked[static_cast<std::size_t>(i)];
@@ -61,6 +63,7 @@ ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWi
     auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
     help->setGeometry(245, 286, 90, 26);
     Help::bind(this, help, QStringLiteral("OkZakres"));  // [code 1010:0023, 00b2]
+    ok->setFocus();
     refresh();
 }
 

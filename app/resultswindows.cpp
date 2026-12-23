@@ -289,6 +289,7 @@ ProgressDialog::ProgressDialog(StudentStore& store, const ExeResources& res, QWi
         const QString n = QStringLiteral("NAV%1").arg(k + 1);
         auto* b = new ui::BitmapButton(res.bitmap(n + QLatin1Char('A')), res.bitmap(n + QLatin1Char('B')), this);
         b->setGeometry(55 + 30 * k, 390, 25, 20);
+        b->setTabStop();
         connect(b, &QAbstractButton::clicked, this, [this, k] {
             const int count = static_cast<int>(store_.progress().size());
             const int last = std::max(1, count - 17);

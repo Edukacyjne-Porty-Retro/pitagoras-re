@@ -78,6 +78,7 @@ constexpr int kCmdCalculatorButton = -306;
 // Settings kept between runs (docs/ui.md#kept-between-runs).
 const QString kKeyGeometry = QStringLiteral("mainWindow");
 const QString kKeySound = QStringLiteral("sound");
+const QString kKeyBackground = QStringLiteral("background");
 const QString kKeyPomocnik = QStringLiteral("pomocnik");
 const QString kKeyStudent = QStringLiteral("student");
 
@@ -314,7 +315,10 @@ void MainWindow::command(int id)
     else if (id == kCmdStudent)
         chooseStudent();
     else if (id == kCmdBackground) {
-        if (QAction* a = menuAction(kCmdBackground)) background_->setShowPicture(a->isChecked());
+        if (QAction* a = menuAction(kCmdBackground)) {
+            background_->setShowPicture(a->isChecked());
+            keep(kKeyBackground, a->isChecked());
+        }
     } else if (id == kCmdSound) {
         // 1000:13a6: the flag, the check mark and the toggle.
         setSoundOn(!soundOn_);
@@ -384,6 +388,9 @@ void MainWindow::keepSettings()
     restoreGeometry(settings.value(kKeyGeometry).toByteArray());
     setSoundOn(settings.value(kKeySound, true).toBool());
     pomocnikAtStart_ = settings.value(kKeyPomocnik, true).toBool();
+    const bool picture = settings.value(kKeyBackground, true).toBool();
+    background_->setShowPicture(picture);
+    if (QAction* a = menuAction(kCmdBackground)) a->setChecked(picture);
     keepsSettings_ = true;
     qApp->installEventFilter(this);
 }

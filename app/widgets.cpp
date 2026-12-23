@@ -10,6 +10,7 @@
 #include <QStylePainter>
 #include <QEnterEvent>
 #include <QApplication>
+#include <QDialog>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QWheelEvent>
@@ -108,6 +109,8 @@ void PushButton::paintEvent(QPaintEvent*)
     initStyleOption(&opt);
     opt.text.clear();
     opt.icon = QIcon();
+    // Return presses no button in these windows, so only the focused one is marked, not Qt's default.
+    if (!hasFocus()) opt.features &= ~QStyleOptionButton::DefaultButton;
     p.drawControl(QStyle::CE_PushButton, opt);
     const SystemFont& f = SystemFont::instance();
     const QRect r = style()->subElementRect(QStyle::SE_PushButtonContents, &opt, this);
@@ -257,6 +260,12 @@ void BitmapButton::paintEvent(QPaintEvent*)
     } else {
         p.drawImage(0, 0, img);
     }
+    if (hasFocus()) {
+        p.setPen(Qt::white);
+        p.drawRect(rect().adjusted(1, 1, -2, -2));
+        p.setPen(QPen(Qt::black, 1, Qt::DotLine));
+        p.drawRect(rect().adjusted(1, 1, -2, -2));
+    }
 }
 
 } // namespace ui
@@ -276,7 +285,8 @@ protected:
         auto* w = qobject_cast<QWidget*>(obj);
         if (!w || !w->window()->property("pitOriginalKeys").toBool()) return false;
         const int key = static_cast<QKeyEvent*>(e)->key();
-        bool eat = key == Qt::Key_Escape || key == Qt::Key_Tab || key == Qt::Key_Backtab;
+        bool eat = (key == Qt::Key_Escape || key == Qt::Key_Tab || key == Qt::Key_Backtab) &&
+                   !qobject_cast<QDialog*>(w->window());
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
             eat = true;
             for (QWidget* p = w; p; p = p->isWindow() ? nullptr : p->parentWidget())

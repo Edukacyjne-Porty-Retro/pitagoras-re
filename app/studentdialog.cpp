@@ -34,6 +34,19 @@ QString defaultName(const QString& folder)
     return fromCp1250(pit::Bytes(line.begin(), line.end()));
 }
 
+// The list as Tab reaches it: Qt would make the first student current, and so replace the name typed.
+class StudentList : public QListWidget {
+public:
+    using QListWidget::QListWidget;
+
+protected:
+    void focusInEvent(QFocusEvent* e) override
+    {
+        QAbstractScrollArea::focusInEvent(e);
+        viewport()->update();
+    }
+};
+
 }  // namespace
 
 StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget* parent, const QString& last)
@@ -53,7 +66,7 @@ StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget
     edit_ = new QLineEdit(store.names().contains(last) ? last : defaultName(folder), this);
     edit_->setGeometry(30, 57, 256, 23);
     edit_->selectAll();
-    list_ = new QListWidget(this);
+    list_ = new StudentList(this);
     list_->setGeometry(30, 80, 255, 68);
     list_->addItems(store.names());
     connect(list_, &QListWidget::currentTextChanged, edit_, &QLineEdit::setText);

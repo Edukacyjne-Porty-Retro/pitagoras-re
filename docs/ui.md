@@ -122,14 +122,27 @@ work as in any Windows menu (Alt and the letter).
 
 The port: `ui::installOriginalKeys` (app/widgets.cpp) filters the keys of every window marked with
 `ui::useOriginalKeys` (the program's own windows; message boxes, the platform's dialogs and the
-help window keep their keys): Escape and Tab are dropped, and Return reaches only the widgets
+help window keep their keys): Escape and Tab are dropped outside the dialogs, and Return reaches only the widgets
 marked with `ui::takesReturn` (the answer field, Tematy's list) or `ui::onReturn` (the chooser's
 list, which accepts). The main window takes F2-F9 (`MainWindow::keyPressEvent`), its background
 takes the focus on a click, and Tematy's list swallows F2-F10. `--key KEY` with `--screen` presses
 keys in the first modal window that opens (printing whether it closed) or in the main window;
-checked: F2-F8 open the same windows as the original, Escape, Return and Tab leave Sesja, Wyniki
-ogólne, Postępy, Wybór ucznia, Zakres and Wyniki testów open (and close them with the filter
-off), the chooser stays open on Escape and accepts on Return, Return in the answer field checks.
+checked: F2-F8 open the same windows as the original, Return leaves Sesja, Wyniki ogólne, Postępy,
+Wybór ucznia, Zakres and Wyniki testów open, the chooser accepts on Return, Return in the answer
+field checks.
+
+A port addition, by the owner's choice (2026-12-23): in the dialogs (Wybór ucznia, Zakres, the
+chooser, the results and test results windows, O programie)
+
+- Escape closes the window as its title bar's close button does: Anuluj where there is one, and in
+  Zakres and Wybór ucznia nothing is changed;
+- Tab and Shift+Tab move the focus, also to the bitmap buttons of Zakres and Postępy
+  (`BitmapButton::setTabStop`), which then show a dotted frame, and Space presses the focused button;
+- Return still does what the original's does.
+
+Reaching the student list with Tab keeps the name typed; its arrow keys then pick a student. The main
+window, the exercise window and the textbook ignore Escape and Tab as before, so that Escape does not
+end an exercise. Checked with real key presses under X11.
 
 ## HiDPI
 
@@ -199,6 +212,7 @@ The original starts every run with the same main window, the sound on and the Po
 | Setting | What |
 |---|---|
 | `mainWindow` | the main window's place and size, also maximised; Opcje → Standardowe ustawienia okien returns it to 25,25 and 966 × 665 |
+| `background` | whether Opcje → Tło shows the picture; which picture stays random, as in the original |
 | `sound` | Dźwięk; when off, the Pomocnik does not speak its greeting either |
 | `pomocnik` | whether the Pomocnik is shown |
 | `student` | the student chosen last, offered in Wybór ucznia while the list has that name; otherwise the name in `PIT.NAM` |

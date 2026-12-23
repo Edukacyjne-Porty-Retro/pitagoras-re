@@ -74,6 +74,8 @@ public:
     // leaves (docs/ui.md#tooltips); empty for none.
     void setTip(const QString& text) { tip_ = text; }
     const QString& tip() const { return tip_; }
+    // Lets Tab reach the button in a dialog, where it then shows a dotted frame (docs/ui.md#keyboard).
+    void setTabStop() { setFocusPolicy(Qt::TabFocus); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -91,7 +93,8 @@ private:
 // Shows a tip as the original's: a yellow box with a 1-pixel 158 border, black Arial text, at the
 // pointer + (7, 7); hideTip() removes it.
 // Keyboard of the original's windows (docs/ui.md#keyboard): they are plain windows, not dialogs, so
-// Escape and Tab do nothing and Return only reaches the few widgets that handle it. `useOriginalKeys`
+// Escape and Tab do nothing and Return only reaches the few widgets that handle it. The port lets
+// Escape and Tab through in its dialogs (QDialog), a convenience of its own. `useOriginalKeys`
 // marks a top-level window; `takesReturn` marks a widget that receives Return (it then propagates as
 // usual, e.g. from the chooser's list to its OK button). `installOriginalKeys` installs the filter
 // on the application once.
