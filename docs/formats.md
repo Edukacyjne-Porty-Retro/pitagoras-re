@@ -25,7 +25,8 @@ and 200 damaged copies of a compact NE file are checked as well.
 | `Pit.cnt`, `KS.url`, `ns.url` | CRLF text lines |
 | `Pit2000.exe` | [NE executable](#executables): resources |
 | `HELP.BIN`, `HLOAD.BIN`, `CTL3D32.DLL` | PE executables: only the MZ header is read ([executables](#executables)) |
-| `PIT-SMB.TTF`, `PIT.HLP` | not parsed; see [Not yet parsed](#not-yet-parsed) |
+| `PIT.HLP` | WinHelp 4: container, indexes, fonts, phrases, topic text, pictures ([help.md](help.md#pithlp)) |
+| `PIT-SMB.TTF` | not parsed; see [Not yet parsed](#not-yet-parsed) |
 
 ## Archives
 
@@ -259,7 +260,6 @@ the file, or that fails to decode, prints `error "<message>"` under its `res` li
 |---|---|
 | `HELP.BIN`, `HLOAD.BIN` | Delphi helper programs; behaviour reimplemented in M6, not parsed |
 | `PIT-SMB.TTF` | loaded by Qt/FreeType from the user's folder (M3) |
-| `PIT.HLP` | WinHelp 4, parsed at run time for the help viewer (M6) |
 | `CTL3D32.DLL` | redistributable, dropped |
 
 ## Canonical dump
@@ -271,7 +271,7 @@ UTF-8, one item per line:
 - Files in case-insensitive path order. Each starts with
   `file "<path>" size=<n> fnv=<FNV-1a 64> kind=<kind>`, followed by indented detail lines. Archive
   members follow their archive as `"<archive>/<name>"`.
-- The kind is chosen by magic first (archive, `RIFF`, `BM`, `MZ` → `exe`), then by name: `.EXF` → `exf`; any other
+- The kind is chosen by magic first (archive, `RIFF`, `BM`, `MZ` → `exe`, `3F 5F 03 00` → `hlp`), then by name: `.EXF` → `exf`; any other
   archive member or `PIT.LST` → `strings`; `PIT.NAM`, `PIT.CNT`, `*.URL` → `lines`; `BANK.CFG` → `text`;
   `PIT.CFG`, `PIT.WTS`, `ZK.DAT` → `bytes`; everything else → `opaque` (header line only).
 - Strings are quoted: CP1250 characters as UTF-8; `\` and `"` escaped; bytes below 0x20, 0x7F and the
@@ -280,6 +280,14 @@ UTF-8, one item per line:
 - Every layout fact is printed, including damage: `layout gap|overlap|trailing`, `riff overrun`,
   `riff pad_missing`, `riff size_beyond_file`, `riff trailing … fill=`, `bmp off_bits_differs`.
   A failed parse prints `error "<message>"` with the same message in both readers.
+- A help file (`hlp`) prints, in reading order: `hlp directory=` and one `hlp file name=` per internal
+  file; `system …` and its records; `context hash= topic=`; `title topic= text=`; `ctxomap`; `font …`
+  (faces and descriptors); `phrases …` and one `phrase index= text=` each; `topic block …`; one
+  `link pos= type= …` per topic record, followed by `topic …`/`title`/`macro` (topic headers) or
+  `display`, `table`, `para …` and one line per string or command (`text`, `font`, `par`, `break`,
+  `tab`, `picture`, `jump`, `macro`, `external`, `hotspot_end`, …); then `pictures file=` and one
+  `picture …` per picture with the hash of its unpacked pixels, and `hotspot …` lines. Damage stops
+  the reading; what was read before it is printed, then the `error` line.
 
 The dump holds only hashes and decoded text, so it is derived from the original: keep it in `work/`,
 never commit it.

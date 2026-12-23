@@ -438,7 +438,7 @@ void MainWindow::setStudent(const QString& name)
 
 void MainWindow::exitProgram()
 {
-    // "Do zobaczenia!" (1000:3627); before the summary [unconfirmed order].
+    // "Do zobaczenia!" (1000:3627), before the summary [obs: work/m6p/b2.png].
     remark(28);
     if (store_->active()) {
         SummaryDialog dlg(session_, *store_, this);

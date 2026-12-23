@@ -3,6 +3,7 @@
 #include "pit/archive.hpp"
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
+#include "pit/help.hpp"
 #include "pit/ne.hpp"
 #include "pit/riff.hpp"
 #include "pit/strings.hpp"
@@ -90,6 +91,8 @@ std::string kind_of(const std::string& name, ByteView d, bool in_archive)
         return "bmp";
     if (d.size() >= 2 && d[0] == 'M' && d[1] == 'Z')
         return "exe";
+    if (d.size() >= 4 && std::equal(help_magic.begin(), help_magic.end(), d.begin()))
+        return "hlp";
     if (ends_with(up, ".EXF"))
         return "exf";
     if (in_archive || up == "PIT.LST")
@@ -395,6 +398,202 @@ void decode_chunk(const RiffEvent& e, std::string& out)
     }
 }
 
+// --- WinHelp (docs/help.md#pithlp); line for line as tools/pitfmt.py dump_hlp -----------------------
+
+std::string hex2(unsigned v, int digits)
+{
+    static const char d[] = "0123456789abcdef";
+    std::string s(static_cast<std::size_t>(digits), '0');
+    for (int k = digits - 1; k >= 0; --k, v >>= 4)
+        s[static_cast<std::size_t>(k)] = d[v & 15];
+    return s;
+}
+
+std::string q(const Bytes& b)
+{
+    return dump_quote(view(b));
+}
+
+void dump_help_items(const std::vector<HelpItem>& items, std::string& out)
+{
+    using K = HelpItem::Kind;
+    for (const HelpItem& it : items) {
+        switch (it.kind) {
+        case K::Paragraph: {
+            const HelpParagraph& g = it.paragraph;
+            std::string s = g.column ? "    column " + num(*g.column) + " para " : "    para ";
+            s += "id=" + unum(g.id) + " bits=0x" + hex2(g.bits, 4) + " unknown=" + unum(g.unknown1) + "," + unum(g.unknown2);
+            if (g.bits & 0x0001) s += " extra=" + num(g.extra);
+            if (g.bits & 0x0002) s += " above=" + num(g.above);
+            if (g.bits & 0x0004) s += " below=" + num(g.below);
+            if (g.bits & 0x0008) s += " lines=" + num(g.lines);
+            if (g.bits & 0x0010) s += " left=" + num(g.left);
+            if (g.bits & 0x0020) s += " right=" + num(g.right);
+            if (g.bits & 0x0040) s += " first=" + num(g.first);
+            if (g.bits & 0x0100) s += " border=0x" + hex2(g.border, 2) + "," + num(g.border_width);
+            if (g.bits & 0x0200) {
+                s += " tabs=";
+                for (std::size_t k = 0; k < g.tabs.size(); ++k) {
+                    s += (k ? "," : "") + num(g.tabs[k].first);
+                    if (g.tabs[k].second >= 0) s += ":" + num(g.tabs[k].second);
+                }
+            }
+            line(out, s);
+            break;
+        }
+        case K::Text: line(out, "      text " + q(it.text)); break;
+        case K::Vfld: line(out, "      vfld " + num(it.value)); break;
+        case K::Dtype: line(out, "      dtype " + num(it.value)); break;
+        case K::Font: line(out, "      font " + num(it.value)); break;
+        case K::LineBreak: line(out, "      break"); break;
+        case K::ParEnd: line(out, "      par"); break;
+        case K::Tab: line(out, "      tab"); break;
+        case K::HotspotEnd: line(out, "      hotspot_end"); break;
+        case K::NbSpace: line(out, "      nbsp"); break;
+        case K::NbHyphen: line(out, "      nbhyphen"); break;
+        case K::Picture: {
+            std::string s = std::string("      picture align=") + it.align + " type=" + unum(it.picture_type)
+                          + " hotspots=" + num(it.hotspots);
+            switch (it.body) {
+            case HelpItem::Body::Reference: s += " ref=" + num(it.value); break;
+            case HelpItem::Body::Embedded: s += " embedded=" + unum(it.data.size()) + " fnv=" + fnv1a64_hex(view(it.data)); break;
+            case HelpItem::Body::Object:
+                s += " object=" + num(it.object[0]) + "," + num(it.object[1]) + "," + num(it.object[2]) + " text=" + q(it.text);
+                break;
+            case HelpItem::Body::Other: s += " len=" + unum(it.data.size()) + " fnv=" + fnv1a64_hex(view(it.data)); break;
+            }
+            line(out, s);
+            break;
+        }
+        case K::Macro: line(out, "      macro kind=" + hex2(it.code, 2) + " text=" + q(it.text)); break;
+        case K::Jump: line(out, "      jump kind=" + hex2(it.code, 2) + " topic=" + unum(it.topic)); break;
+        case K::External: {
+            std::string s = "      external kind=" + hex2(it.code, 2) + " type=" + unum(it.external_type) + " topic=" + unum(it.topic);
+            if (it.window) s += " window=" + num(*it.window);
+            if (it.file) s += " file=" + q(*it.file);
+            if (it.window_name) s += " name=" + q(*it.window_name);
+            line(out, s);
+            break;
+        }
+        }
+    }
+}
+
+void dump_hlp(ByteView d, std::string& out)
+{
+    const HelpFile h = parse_help(d);
+    if (h.has_header)
+        line(out, "  hlp directory=" + unum(h.directory) + " free=" + num(h.free) + " size=" + unum(h.size));
+    for (const auto& f : h.files)
+        line(out, "  hlp file name=" + q(f.name) + " offset=" + unum(f.offset) + " reserved=" + unum(f.reserved) + " used="
+                      + unum(f.used) + " flags=" + unum(f.flags) + " fnv=" + fnv1a64_hex(view(f.data)));
+    if (h.has_system) {
+        line(out, "  system minor=" + unum(h.minor) + " major=" + unum(h.major) + " date=" + unum(h.date) + " flags=" + unum(h.flags));
+        if (h.title)
+            line(out, "  system title=" + q(*h.title));
+        static const int text_types[] = {1, 2, 4, 8, 10, 13, 18};
+        for (const auto& r : h.records) {
+            std::string shown;
+            if (std::find(std::begin(text_types), std::end(text_types), r.type) != std::end(text_types)) {
+                ByteView t = view(r.data);
+                if (!t.empty() && t.back() == 0)
+                    t = t.first(t.size() - 1);
+                shown = "text=" + dump_quote(t);
+            } else {
+                shown = "hex=" + hex(view(r.data));
+            }
+            line(out, "  system record type=" + unum(r.type) + " size=" + unum(r.data.size()) + " " + shown);
+        }
+        if (h.system_trailing)
+            line(out, "  system trailing len=" + unum(h.system_trailing));
+    }
+    for (const auto& [hash, topic] : h.contexts)
+        line(out, "  context hash=" + num(hash) + " topic=" + unum(topic));
+    for (const auto& [topic, title] : h.titles)
+        line(out, "  title topic=" + unum(topic) + " text=" + q(title));
+    for (const auto& [id, topic] : h.ctxomap)
+        line(out, "  ctxomap id=" + num(id) + " topic=" + unum(topic));
+    if (h.has_font) {
+        line(out, "  font faces=" + unum(h.font_faces) + " descriptors=" + unum(h.font_descriptors) + " face_offset="
+                      + unum(h.face_offset) + " descriptor_offset=" + unum(h.descriptor_offset));
+        if (h.font_new)
+            line(out, "  font format=new");
+        for (std::size_t k = 0; k < h.faces.size(); ++k)
+            line(out, "  font face index=" + unum(k) + " name=" + q(h.faces[k]));
+        for (std::size_t k = 0; k < h.fonts.size(); ++k) {
+            const auto& f = h.fonts[k];
+            line(out, "  font descriptor index=" + unum(k) + " attributes=0x" + hex2(f.attributes, 2) + " half_points="
+                          + unum(f.half_points) + " family=" + unum(f.family) + " face=" + unum(f.face)
+                          + " fg=" + hex(ByteView(f.fg.data(), 3)) + " bg=" + hex(ByteView(f.bg.data(), 3)));
+        }
+    }
+    if (h.has_phrases) {
+        line(out, "  phrases count=" + num(h.phrase_count) + " compressed=" + num(h.phrase_compressed) + " image_size="
+                      + num(h.phrase_image_size) + " image_compressed=" + num(h.phrase_image_compressed) + " bits="
+                      + num(h.phrase_bits));
+        for (std::size_t k = 0; k < h.phrases.size(); ++k)
+            line(out, "  phrase index=" + unum(k) + " text=" + q(h.phrases[k]));
+    } else if (h.phrases_old) {
+        line(out, "  phrases format=old");
+    }
+    for (std::size_t k = 0; k < h.blocks.size(); ++k) {
+        const auto& b = h.blocks[k];
+        line(out, "  topic block index=" + unum(k) + " last_link=" + num(b.last_link) + " first_link=" + num(b.first_link)
+                      + " last_header=" + num(b.last_header) + " stored=" + unum(b.stored) + " expanded=" + unum(b.expanded));
+    }
+    for (const auto& l : h.links) {
+        line(out, "  link pos=" + num(l.pos) + " type=" + unum(l.type) + " size=" + num(l.block_size) + " text_len="
+                      + num(l.text_len) + " prev=" + num(l.prev) + " next=" + num(l.next) + " data1=" + num(l.data1));
+        if (l.type == 2) {
+            if (l.hc31)
+                line(out, "    topic block_size=" + num(l.topic_block_size) + " back=" + unum(l.back) + " forward=" + unum(l.forward)
+                              + " number=" + num(l.number) + " nonscroll=" + unum(l.nonscroll) + " scroll=" + unum(l.scroll)
+                              + " next=" + unum(l.next_topic));
+            else
+                line(out, "    topic block_size=" + num(l.topic_block_size) + " prev=" + num(l.hc30_prev) + " next=" + num(l.hc30_next));
+            line(out, "    title " + q(l.title));
+            for (const auto& m : l.macros)
+                line(out, "    macro " + q(m));
+        } else if (l.type == 0x20 || l.type == 0x23) {
+            line(out, "    display size=" + num(l.topic_size) + " length=" + num(l.topic_length));
+            if (l.table) {
+                std::string w;
+                for (std::size_t k = 0; k < l.widths.size(); ++k)
+                    w += (k ? "," : "") + num(l.widths[k].first) + ":" + num(l.widths[k].second);
+                line(out, "    table columns=" + unum(l.columns) + " type=" + unum(l.table_type) + " min_width="
+                              + num(l.min_width) + " widths=" + w);
+            }
+            dump_help_items(l.items, out);
+        } else {
+            line(out, "    data1 fnv=" + fnv1a64_hex(view(l.data1_bytes)) + " data2 fnv=" + fnv1a64_hex(view(l.data2_bytes)));
+        }
+    }
+    for (const auto& pf : h.pictures) {
+        line(out, "  pictures file=" + q(pf.name) + " magic=0x" + hex2(pf.magic, 4) + " count=" + unum(pf.count));
+        for (std::size_t k = 0; k < pf.pictures.size(); ++k) {
+            const HelpPicture& p = pf.pictures[k];
+            const std::string head = "  picture file=" + q(pf.name) + " index=" + unum(k) + " type=" + unum(p.type)
+                                   + " packing=" + unum(p.packing);
+            if (p.type == 8)
+                line(out, head + " mode=" + num(p.mode) + " size=" + unum(p.meta_width) + "x" + unum(p.meta_height)
+                              + " decompressed=" + num(p.decompressed) + " data=" + num(p.data_size) + " unpacked="
+                              + unum(p.pixels.size()) + " fnv=" + fnv1a64_hex(view(p.pixels)));
+            else
+                line(out, head + " dpi=" + num(p.xdpi) + "," + num(p.ydpi) + " planes=" + num(p.planes) + " bits=" + num(p.bits)
+                              + " size=" + num(p.width) + "x" + num(p.height) + " colors=" + num(p.colors_used)
+                              + " important=" + num(p.important) + " palette=" + unum(p.palette.size() / 4)
+                              + " palette_fnv=" + fnv1a64_hex(view(p.palette)) + " data=" + num(p.data_size)
+                              + " unpacked=" + unum(p.pixels.size()) + " fnv=" + fnv1a64_hex(view(p.pixels)));
+            for (const auto& hs : p.hotspots)
+                line(out, "    hotspot kind=" + hex2(hs.kind[0], 2) + ":" + hex2(hs.kind[1], 2) + ":" + hex2(hs.kind[2], 2)
+                              + " rect=" + unum(hs.x) + "," + unum(hs.y) + "," + unum(hs.w) + "," + unum(hs.h)
+                              + " value=" + unum(hs.value) + " name=" + q(hs.name) + " target=" + q(hs.target));
+        }
+    }
+    if (!h.error.empty())
+        throw FormatError(h.error);
+}
+
 void dump_riff(ByteView d, std::string& out)
 {
     const Riff r = parse_riff(d);
@@ -486,6 +685,8 @@ void dump_file(const std::string& path, ByteView d, bool in_archive, std::string
             dump_bmp(d, out);
         else if (kind == "exe")
             dump_exe(d, out);
+        else if (kind == "hlp")
+            dump_hlp(d, out);
         else if (kind == "exf")
             dump_strings(d, out, exf_xor_key, ":E");
         else if (kind == "strings")

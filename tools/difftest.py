@@ -289,6 +289,20 @@ def main():
         name, d = ne[j % len(ne)]
         one(count + j, name, d)
     print(f"{n} damaged executables, {failures - before} differences")
+    # help files: damaged copies of every WinHelp file, so that the topic and picture decoders are
+    # reached (docs/help.md)
+    hlp = []
+    for rel in pitfmt.list_folder(root):
+        with open(os.path.join(root, rel), "rb") as f:
+            d = f.read()
+        if d[:4] == pitfmt.HLP_MAGIC:
+            hlp.append((rel, d))
+    before = failures
+    n_hlp = max(count // 5, 1) if hlp else 0
+    for j in range(n_hlp):
+        name, d = hlp[j % len(hlp)]
+        one(count + n + j, name, d)
+    print(f"{n_hlp} damaged help files, {failures - before} differences")
     failures += markup_difftest(root, tool, max(count // 4, 1), work)
     failures += catalog_difftest(root, tool, max(count // 10, 1), work)
     return 1 if failures else 0

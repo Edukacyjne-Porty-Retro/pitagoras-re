@@ -514,6 +514,523 @@ def dump_riff(d, out):
         out.append(f"  riff trailing len={len(t)} fnv={fnv1a64(t)}{fill}")
 
 
+# --- WinHelp (PIT.HLP) -------------------------------------------------------------------------
+# docs/help.md#pithlp; the layout follows M. Winterhoff's helpfile.txt (helpdeco).
+
+HLP_MAGIC = b"\x3f\x5f\x03\x00"
+HLP_TEXT_RECORDS = {1, 2, 4, 8, 10, 13, 18}
+
+
+def hlp_internal(d, off):
+    """An internal file's header at off: (reserved, used, flags, data)."""
+    reserved, used, flags = u32(d, off), u32(d, off + 4), u8(d, off + 8)
+    return reserved, used, flags, take(d, off + 9, used)
+
+
+def hlp_btree(buf, leaf, what):
+    """The entries of a B+ tree's leaves, from the leftmost leaf along the next links."""
+    magic = u16(buf, 0)
+    if magic != 0x293B:
+        raise FormatError(f"{what}: bad B+ tree magic {magic}")
+    page_size, root, total, levels = u16(buf, 4), i16(buf, 26), i16(buf, 30), i16(buf, 32)
+
+    def page_at(page):
+        if page < 0 or page >= total:
+            raise FormatError(f"{what}: page {page} out of range")
+        return 38 + page * page_size
+
+    page = root
+    for _ in range(levels - 1):
+        page = i16(buf, page_at(page) + 4)
+    entries, seen = [], set()
+    while page != -1:
+        p = page_at(page)
+        if page in seen:
+            raise FormatError(f"{what}: page loop at {page}")
+        seen.add(page)
+        n, nxt = i16(buf, p + 2), i16(buf, p + 6)
+        q = p + 8
+        for _ in range(n):
+            e, q = leaf(buf, q)
+            entries.append(e)
+        page = nxt
+    return entries
+
+
+def hlp_lz77(src, limit=-1):
+    """LZ77 of WinHelp: a flag byte per 8 items (low bit first), literal bytes and 16-bit tokens of
+    length (top 4 bits) + 3 and distance (low 12 bits) + 1 into a 4096-byte ring written from 4080."""
+    out, ring, w, i = bytearray(), bytearray(4096), 4080, 0
+    while i < len(src) and (limit < 0 or len(out) < limit):
+        flags = src[i]
+        i += 1
+        for bit in range(8):
+            if i >= len(src) or (limit >= 0 and len(out) >= limit):
+                break
+            if flags & (1 << bit):
+                if i + 1 >= len(src):
+                    i = len(src)
+                    break
+                t = src[i] | (src[i + 1] << 8)
+                i += 2
+                pos = (w - (t & 0xFFF) - 1) & 0xFFF
+                for _ in range((t >> 12) + 3):
+                    c = ring[pos]
+                    pos = (pos + 1) & 0xFFF
+                    out.append(c)
+                    ring[w] = c
+                    w = (w + 1) & 0xFFF
+            else:
+                c = src[i]
+                i += 1
+                out.append(c)
+                ring[w] = c
+                w = (w + 1) & 0xFFF
+    if limit >= 0 and len(out) > limit:
+        del out[limit:]
+    return bytes(out)
+
+
+def hlp_runlen(src):
+    out, i = bytearray(), 0
+    while i < len(src):
+        n = src[i]
+        i += 1
+        if n & 0x80:
+            out += take(src, i, n & 0x7F)
+            i += n & 0x7F
+        else:
+            out += bytes([u8(src, i)]) * n
+            i += 1
+    return bytes(out)
+
+
+def hlp_unpack(data, packing):
+    if packing == 0:
+        return data
+    if packing == 1:
+        return hlp_runlen(data)
+    if packing == 2:
+        return hlp_lz77(data)
+    if packing == 3:
+        return hlp_runlen(hlp_lz77(data))
+    raise FormatError(f"packing {packing}")
+
+
+class HlpReader:
+    """Compressed integers of the topic and picture headers."""
+
+    def __init__(self, d, p=0):
+        self.d, self.p = d, p
+
+    def u8(self):
+        v = u8(self.d, self.p)
+        self.p += 1
+        return v
+
+    def i16(self):
+        v = i16(self.d, self.p)
+        self.p += 2
+        return v
+
+    def u16(self):
+        v = u16(self.d, self.p)
+        self.p += 2
+        return v
+
+    def u32(self):
+        v = u32(self.d, self.p)
+        self.p += 4
+        return v
+
+    def i32(self):
+        v = i32(self.d, self.p)
+        self.p += 4
+        return v
+
+    def cu16(self):
+        b = self.u8()
+        return (b >> 1) + 128 * self.u8() if b & 1 else b >> 1
+
+    def cs16(self):
+        b = self.u8()
+        return (b >> 1) + 128 * self.u8() - 16384 if b & 1 else (b >> 1) - 64
+
+    def cu32(self):
+        w = self.u16()
+        return (w >> 1) + 32768 * self.u16() if w & 1 else w >> 1
+
+    def cs32(self):
+        w = self.u16()
+        return (w >> 1) + 32768 * self.u16() - 67108864 if w & 1 else (w >> 1) - 16384
+
+    def take(self, n):
+        v = take(self.d, self.p, n)
+        self.p += n
+        return v
+
+    def cstr(self):
+        v, self.p = cstr(self.d, self.p)
+        return v
+
+
+def hlp_hall(src, phrases):
+    out, i = bytearray(), 0
+    while i < len(src):
+        ch = src[i]
+        i += 1
+        if ch & 1 == 0:
+            k = ch >> 1
+        elif ch & 3 == 1:
+            k = (ch >> 2) * 256 + 128 + u8(src, i)
+            i += 1
+        elif ch & 7 == 3:
+            out += take(src, i, (ch >> 3) + 1)
+            i += (ch >> 3) + 1
+            continue
+        elif ch & 15 == 7:
+            out += b" " * ((ch >> 4) + 1)
+            continue
+        else:
+            out += b"\0" * ((ch >> 4) + 1)
+            continue
+        if k >= len(phrases):
+            raise FormatError(f"phrase {k} out of range")
+        out += phrases[k]
+    return bytes(out)
+
+
+def hlp_paragraph(r, out, indent):
+    """The paragraph settings that open a paragraph of a text record (docs/help.md)."""
+    u1, u2, pid, bits = r.u8(), r.u8(), r.u16(), r.u16()
+    fields = [f"id={pid}", f"bits=0x{bits:04x}", f"unknown={u1},{u2}"]
+    if bits & 0x0001:
+        fields.append(f"extra={r.cs32()}")
+    for mask, name in ((0x0002, "above"), (0x0004, "below"), (0x0008, "lines"), (0x0010, "left"),
+                       (0x0020, "right"), (0x0040, "first")):
+        if bits & mask:
+            fields.append(f"{name}={r.cs16()}")
+    if bits & 0x0100:
+        fields.append(f"border=0x{r.u8():02x},{r.i16()}")
+    if bits & 0x0200:
+        tabs = []
+        for _ in range(r.cs16()):
+            stop = r.cu16()
+            tabs.append(f"{stop & 0x3FFF}:{r.cu16()}" if stop & 0x4000 else f"{stop & 0x3FFF}")
+        fields.append("tabs=" + ",".join(tabs))
+    out.append(indent + "para " + " ".join(fields))
+
+
+def hlp_commands(r, text, out):
+    """Strings of the text part, each followed by its command, up to 0xFF."""
+    while True:
+        s = text.cstr()
+        if s:
+            out.append(f"      text {esc(s)}")
+        at = r.p
+        c = r.u8()
+        if c == 0xFF:
+            return
+        if c == 0x20:
+            out.append(f"      vfld {r.i32()}")
+        elif c == 0x21:
+            out.append(f"      dtype {r.i16()}")
+        elif c == 0x80:
+            out.append(f"      font {r.i16()}")
+        elif c in (0x81, 0x82, 0x83, 0x89, 0x8B, 0x8C):
+            out.append("      " + {0x81: "break", 0x82: "par", 0x83: "tab", 0x89: "hotspot_end",
+                                   0x8B: "nbsp", 0x8C: "nbhyphen"}[c])
+        elif c in (0x86, 0x87, 0x88):
+            align = {0x86: "c", 0x87: "l", 0x88: "r"}[c]
+            t = r.u8()
+            size = r.cs32()
+            if size < 0:
+                raise FormatError(f"picture size {size} at {at}")
+            hot = r.cu16() if t == 0x22 else 0
+            body = r.take(size)
+            head = f"      picture align={align} type={t} hotspots={hot}"
+            if t in (3, 0x22):
+                if i16(body, 0) == 0:
+                    out.append(f"{head} ref={i16(body, 2)}")
+                else:
+                    out.append(f"{head} embedded={len(body) - 2} fnv={fnv1a64(body[2:])}")
+            elif t == 5:
+                s5, _ = cstr(body, 6)
+                out.append(f"{head} object={i16(body, 0)},{i16(body, 2)},{i16(body, 4)} text={esc(s5)}")
+            else:
+                out.append(f"{head} len={len(body)} fnv={fnv1a64(body)}")
+        elif c in (0xC8, 0xCC):
+            n = r.u16()
+            if n < 3:
+                raise FormatError(f"macro length {n} at {at}")
+            m = r.take(n - 3)
+            if m.endswith(b"\0"):
+                m = m[:-1]
+            out.append(f"      macro kind={c:02x} text={esc(m)}")
+        elif c in (0xE0, 0xE1, 0xE2, 0xE3, 0xE6, 0xE7):
+            out.append(f"      jump kind={c:02x} topic={r.u32()}")
+        elif c in (0xEA, 0xEB, 0xEE, 0xEF):
+            sub = HlpReader(r.take(r.u16()))
+            t, topic = sub.u8(), sub.u32()
+            line = f"      external kind={c:02x} type={t} topic={topic}"
+            if t == 1:
+                line += f" window={sub.u8()}"
+            if t in (4, 6):
+                line += f" file={esc(sub.cstr())}"
+            if t == 6:
+                line += f" name={esc(sub.cstr())}"
+            out.append(line)
+        else:
+            raise FormatError(f"command 0x{c:02x} at {at}")
+
+
+def hlp_display(rt, ld1, ld2, out):
+    r, text = HlpReader(ld1), HlpReader(ld2)
+    size = r.cs32()
+    length = r.cu16()
+    out.append(f"    display size={size} length={length}")
+    if rt == 0x23:
+        cols, ttype = r.u8(), r.u8()
+        minw = r.i16() if ttype in (0, 2) else 0
+        widths = [f"{r.i16()}:{r.i16()}" for _ in range(cols)]
+        out.append(f"    table columns={cols} type={ttype} min_width={minw} widths={','.join(widths)}")
+    while True:
+        indent = "    "
+        if rt == 0x23:
+            col = r.i16()
+            if col == -1:
+                return
+            r.i16()
+            r.u8()
+            indent = f"    column {col} "
+        hlp_paragraph(r, out, indent)
+        hlp_commands(r, text, out)
+        if rt != 0x23:
+            return
+
+
+def dump_hlp(d, out):
+    if d[:4] != HLP_MAGIC:
+        raise FormatError("not a WinHelp file")
+    dir_start, free, size = u32(d, 4), i32(d, 8), u32(d, 12)
+    out.append(f"  hlp directory={dir_start} free={free} size={size}")
+    _, _, _, dirbuf = hlp_internal(d, dir_start)
+
+    def dir_leaf(b, q):
+        name, q = cstr(b, q)
+        return (name, u32(b, q)), q + 4
+
+    files, order = {}, []
+    for name, off in hlp_btree(dirbuf, dir_leaf, "directory"):
+        reserved, used, flags, data = hlp_internal(d, off)
+        out.append(f"  hlp file name={esc(name)} offset={off} reserved={reserved} used={used} flags={flags}"
+                   f" fnv={fnv1a64(data)}")
+        if name not in files:
+            files[name] = data
+            order.append(name)
+
+    minor, flags = 21, 0
+    if b"|SYSTEM" in files:
+        s = files[b"|SYSTEM"]
+        magic, minor, major, date, flags = u16(s, 0), u16(s, 2), u16(s, 4), u32(s, 6), u16(s, 10)
+        if magic != 0x036C:
+            raise FormatError(f"bad |SYSTEM magic {magic}")
+        out.append(f"  system minor={minor} major={major} date={date} flags={flags}")
+        q = 12
+        if minor <= 16:
+            title, q = cstr(s, q)
+            out.append(f"  system title={esc(title)}")
+        else:
+            while q + 4 <= len(s):
+                t, n = u16(s, q), u16(s, q + 2)
+                data = take(s, q + 4, n)
+                if t in HLP_TEXT_RECORDS:
+                    shown = f"text={esc(data[:-1] if data.endswith(b'\0') else data)}"
+                else:
+                    shown = f"hex={data.hex()}"
+                out.append(f"  system record type={t} size={n} {shown}")
+                q += 4 + n
+        if q < len(s):
+            out.append(f"  system trailing len={len(s) - q}")
+
+    if b"|CONTEXT" in files:
+        for h, topic in hlp_btree(files[b"|CONTEXT"], lambda b, q: ((i32(b, q), u32(b, q + 4)), q + 8), "|CONTEXT"):
+            out.append(f"  context hash={h} topic={topic}")
+
+    if b"|TTLBTREE" in files:
+        def ttl_leaf(b, q):
+            topic = u32(b, q)
+            title, q2 = cstr(b, q + 4)
+            return (topic, title), q2
+        for topic, title in hlp_btree(files[b"|TTLBTREE"], ttl_leaf, "|TTLBTREE"):
+            out.append(f"  title topic={topic} text={esc(title)}")
+
+    if b"|CTXOMAP" in files:
+        m = files[b"|CTXOMAP"]
+        for k in range(u16(m, 0)):
+            out.append(f"  ctxomap id={i32(m, 2 + 8 * k)} topic={u32(m, 6 + 8 * k)}")
+
+    if b"|FONT" in files:
+        f = files[b"|FONT"]
+        nf, nd, fo, do = u16(f, 0), u16(f, 2), u16(f, 4), u16(f, 6)
+        out.append(f"  font faces={nf} descriptors={nd} face_offset={fo} descriptor_offset={do}")
+        if fo >= 12:
+            out.append("  font format=new")
+        else:
+            if do < fo:
+                raise FormatError(f"font tables at {fo},{do}")
+            slot = (do - fo) // nf if nf else 0
+            for k in range(nf):
+                name = take(f, fo + k * slot, slot).split(b"\0")[0]
+                out.append(f"  font face index={k} name={esc(name)}")
+            for k in range(nd):
+                e = take(f, do + 11 * k, 11)
+                out.append(f"  font descriptor index={k} attributes=0x{e[0]:02x} half_points={e[1]} family={e[2]}"
+                           f" face={u16(e, 3)} fg={e[5:8].hex()} bg={e[8:11].hex()}")
+
+    phrases = None
+    if b"|PhrIndex" in files and b"|PhrImage" in files:
+        pi = files[b"|PhrIndex"]
+        n, csize, isize, icsize, bits = i32(pi, 4), i32(pi, 8), i32(pi, 12), i32(pi, 16), u16(pi, 24) & 15
+        out.append(f"  phrases count={n} compressed={csize} image_size={isize} image_compressed={icsize} bits={bits}")
+        if n < 0 or isize < 0:
+            raise FormatError(f"phrase table {n},{isize}")
+        p, b, offs = 28, 0, [0]
+
+        def bit():
+            nonlocal p, b
+            v = (u32(pi, p) >> b) & 1
+            b += 1
+            if b == 32:
+                b, p = 0, p + 4
+            return v
+
+        for _ in range(n):
+            length = 1
+            while bit():
+                length += 1 << bits
+            for k in range(min(bits, 5)):
+                if bit():
+                    length += 1 << k
+            offs.append(offs[-1] + length)
+        image = files[b"|PhrImage"]
+        if icsize != isize:
+            image = hlp_lz77(image, isize)
+        phrases = []
+        for k in range(n):
+            if offs[k + 1] > len(image):
+                raise FormatError(f"phrase {k} beyond image")
+            phrases.append(image[offs[k]:offs[k + 1]])
+            out.append(f"  phrase index={k} text={esc(phrases[k])}")
+    elif b"|Phrases" in files:
+        out.append("  phrases format=old")
+
+    if b"|TOPIC" in files:
+        t = files[b"|TOPIC"]
+        lz = minor > 16 and flags & 0xC != 0
+        block_size = 2048 if minor <= 16 or flags & 8 else 4096
+        expand = 16384 if lz else block_size - 12
+        stream, starts, first = bytearray(), [], -1
+        for k, start in enumerate(range(0, len(t), block_size)):
+            blk = t[start:start + block_size]
+            if len(blk) < 12:
+                raise FormatError(f"topic block {k} short")
+            last_link, first_link, last_header = i32(blk, 0), i32(blk, 4), i32(blk, 8)
+            body = hlp_lz77(blk[12:], expand) if lz else blk[12:]
+            out.append(f"  topic block index={k} last_link={last_link} first_link={first_link}"
+                       f" last_header={last_header} stored={len(blk) - 12} expanded={len(body)}")
+            if k == 0:
+                first = first_link
+            starts.append((len(stream), len(body)))
+            stream += body
+        stream = bytes(stream)
+
+        def at(pos):
+            q = pos - 12
+            if q < 0 or q // expand >= len(starts) or q % expand > starts[q // expand][1]:
+                raise FormatError(f"topic position {pos} outside the topic file")
+            return starts[q // expand][0] + q % expand
+
+        pos, seen = first, set()
+        while pos not in (0, -1) and starts:
+            if pos in seen:
+                raise FormatError(f"link loop at {pos}")
+            seen.add(pos)
+            i = at(pos)
+            bs, tl, prev, nxt, l1, rt = (i32(stream, i), i32(stream, i + 4), i32(stream, i + 8),
+                                        i32(stream, i + 12), i32(stream, i + 16), u8(stream, i + 20))
+            if l1 < 21 or bs < l1:
+                raise FormatError(f"link at {pos}: sizes {bs},{l1}")
+            ld1, ld2 = take(stream, i + 21, l1 - 21), take(stream, i + l1, bs - l1)
+            if tl > len(ld2):
+                if phrases is None:
+                    raise FormatError(f"link at {pos}: compressed text without phrases")
+                ld2 = hlp_hall(ld2, phrases)
+            lines = [f"  link pos={pos} type={rt} size={bs} text_len={tl} prev={prev} next={nxt} data1={l1}"]
+            if rt == 2:
+                if minor > 16:
+                    r = HlpReader(ld1)
+                    v = (r.i32(), r.u32(), r.u32(), r.i32(), r.u32(), r.u32(), r.u32())
+                    lines.append("    topic block_size={} back={} forward={} number={} nonscroll={} scroll={} next={}"
+                                 .format(*v))
+                else:
+                    lines.append(f"    topic block_size={i32(ld1, 0)} prev={i32(ld1, 4)} next={i32(ld1, 8)}")
+                parts = ld2.split(b"\0")
+                lines.append(f"    title {esc(parts[0])}")
+                for m in parts[1:]:
+                    if m:
+                        lines.append(f"    macro {esc(m)}")
+            elif rt in (0x20, 0x23):
+                hlp_display(rt, ld1, ld2, lines)
+            else:
+                lines.append(f"    data1 fnv={fnv1a64(ld1)} data2 fnv={fnv1a64(ld2)}")
+            out.extend(lines)
+            pos = pos + nxt if minor <= 16 else nxt
+
+    for name in order:
+        if not name.startswith(b"|bm"):
+            continue
+        b = files[name]
+        magic, n = u16(b, 0), u16(b, 2)
+        if magic not in (0x506C, 0x706C):
+            raise FormatError(f"bad picture magic {magic}")
+        out.append(f"  pictures file={esc(name)} magic=0x{magic:04x} count={n}")
+        for k in range(n):
+            p = u32(b, 4 + 4 * k)
+            r = HlpReader(b, p)
+            t, packing = r.u8(), r.u8()
+            head = f"  picture file={esc(name)} index={k} type={t} packing={packing}"
+            if t in (5, 6):
+                xdpi, ydpi, planes, bits = r.cu32(), r.cu32(), r.cu16(), r.cu16()
+                w, h, used, important = r.cu32(), r.cu32(), r.cu32(), r.cu32()
+                csize, hsize, coff, hoff = r.cu32(), r.cu32(), r.u32(), r.u32()
+                colours = used if used else (1 << bits if t == 6 and bits <= 8 else 0)
+                palette = r.take(4 * colours) if t == 6 else b""
+                pixels = hlp_unpack(take(b, p + coff, csize), packing)
+                out.append(f"{head} dpi={xdpi},{ydpi} planes={planes} bits={bits} size={w}x{h} colors={used}"
+                           f" important={important} palette={len(palette) // 4} palette_fnv={fnv1a64(palette)}"
+                           f" data={csize} unpacked={len(pixels)} fnv={fnv1a64(pixels)}")
+            elif t == 8:
+                mode, w, h = r.cu16(), r.u16(), r.u16()
+                dsize, csize, hsize, coff, hoff = r.cu32(), r.cu32(), r.cu32(), r.u32(), r.u32()
+                data = hlp_unpack(take(b, p + coff, csize), packing)
+                out.append(f"{head} mode={mode} size={w}x{h} decompressed={dsize} data={csize}"
+                           f" unpacked={len(data)} fnv={fnv1a64(data)}")
+            else:
+                raise FormatError(f"picture type {t}")
+            if hsize:
+                hb = take(b, p + hoff, hsize)
+                nh, msize = u16(hb, 1), u32(hb, 3)
+                q = 7 + 15 * nh + msize
+                for j in range(nh):
+                    e = 7 + 15 * j
+                    hn, q = cstr(hb, q)
+                    target, q = cstr(hb, q)
+                    out.append(f"    hotspot kind={u8(hb, e):02x}:{u8(hb, e + 1):02x}:{u8(hb, e + 2):02x}"
+                               f" rect={u16(hb, e + 3)},{u16(hb, e + 5)},{u16(hb, e + 7)},{u16(hb, e + 9)}"
+                               f" value={u32(hb, e + 11)} name={esc(hn)} target={esc(target)}")
+
+
 # --- kinds ------------------------------------------------------------------------------------
 
 LINES_NAMES = {"PIT.NAM", "PIT.CNT", "USERLIST.PIT"}
@@ -533,6 +1050,8 @@ def kind_of(name: str, d: bytes, in_archive: bool) -> str:
         return "bmp"
     if d[:2] == b"MZ":
         return "exe"
+    if d[:4] == HLP_MAGIC:
+        return "hlp"
     if up.endswith(".EXF"):
         return "exf"
     if in_archive or up in STRINGS_NAMES:
@@ -564,6 +1083,8 @@ def dump_file(path, d, in_archive, out):
             dump_bmp(d, out)
         elif kind == "exe":
             dump_exe(d, out)
+        elif kind == "hlp":
+            dump_hlp(d, out)
         elif kind == "exf":
             dump_strings(d, out, 4, b":E")
         elif kind == "strings":

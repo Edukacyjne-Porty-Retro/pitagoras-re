@@ -6,6 +6,7 @@
 #include "pit/archive.hpp"
 #include "pit/catalog.hpp"
 #include "pit/evaluate.hpp"
+#include "pit/help.hpp"
 #include "pit/bmp.hpp"
 #include "pit/cp1250.hpp"
 #include "pit/dump.hpp"
@@ -23,6 +24,7 @@
 
 #include <cfloat>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <string>
 #include <vector>
@@ -833,6 +835,144 @@ void test_tests()
     check(pit::test_figures(rows, 5).done == 0, "a section without rows");
 }
 
+// A small WinHelp file built by hand: a directory with |SYSTEM, |CONTEXT and an uncompressed |TOPIC
+// of one topic (docs/help.md#pithlp).
+void puts_z(pit::Bytes& b, const char* s)
+{
+    while (*s)
+        b.push_back(static_cast<std::uint8_t>(*s++));
+    b.push_back(0);
+}
+
+pit::Bytes help_btree(const char* structure, const std::vector<pit::Bytes>& entries)
+{
+    pit::Bytes t;
+    put16(t, 0x293B);
+    put16(t, 0x0002);
+    put16(t, 256);  // page size
+    for (int k = 0; k < 16; ++k)
+        t.push_back(static_cast<std::uint8_t>(k < static_cast<int>(std::strlen(structure)) ? structure[k] : 0));
+    put16(t, 0);       // must be zero
+    put16(t, 0);       // splits
+    put16(t, 0);       // root page
+    put16(t, 0xFFFF);  // -1
+    put16(t, 1);       // pages
+    put16(t, 1);       // levels
+    put32(t, static_cast<std::uint32_t>(entries.size()));
+    pit::Bytes page;
+    put16(page, 0);
+    put16(page, static_cast<unsigned>(entries.size()));
+    put16(page, 0xFFFF);
+    put16(page, 0xFFFF);
+    for (const auto& e : entries)
+        page.insert(page.end(), e.begin(), e.end());
+    page.resize(256);
+    t.insert(t.end(), page.begin(), page.end());
+    return t;
+}
+
+void test_help()
+{
+    check(pit::help_hash("A") == 17 && pit::help_hash("AB") == 17 * 43 + 18, "context hash of letters");
+    check(pit::help_hash("") == 1, "the empty context string hashes to 1");
+    check(pit::help_hash("OkZakres") == pit::help_hash("okzakres"), "context hashes ignore case");
+
+    // LZ77: three literals, then a token copying them (distance 3, length 3).
+    const pit::Bytes lz = {0x08, 'a', 'b', 'c', 0x02, 0x00};
+    const pit::Bytes ex = pit::help_lz77(v(lz));
+    check(std::string(ex.begin(), ex.end()) == "abcabc", "LZ77 literal and back-reference");
+    check(pit::help_lz77(v(lz), 4).size() == 4, "LZ77 stops at its limit");
+
+    pit::Bytes system;
+    put16(system, 0x036C);
+    put16(system, 21);
+    put16(system, 1);
+    put32(system, 0);
+    put16(system, 0);  // flags: 4 KB blocks, not compressed
+    put16(system, 1);
+    put16(system, 2);
+    puts_z(system, "T");
+
+    // The topic header (pos 12) and one text record (pos 67).
+    pit::Bytes topic;
+    put32(topic, 0xFFFFFFFF);
+    put32(topic, 12);
+    put32(topic, 12);
+    auto link = [&](std::uint8_t type, const pit::Bytes& ld1, const pit::Bytes& ld2, std::int32_t next) {
+        put32(topic, static_cast<std::uint32_t>(21 + ld1.size() + ld2.size()));
+        put32(topic, static_cast<std::uint32_t>(ld2.size()));
+        put32(topic, 0);
+        put32(topic, static_cast<std::uint32_t>(next));
+        put32(topic, static_cast<std::uint32_t>(21 + ld1.size()));
+        topic.push_back(type);
+        topic.insert(topic.end(), ld1.begin(), ld1.end());
+        topic.insert(topic.end(), ld2.begin(), ld2.end());
+    };
+    pit::Bytes header(28, 0), title;
+    puts_z(title, "Title");
+    link(2, header, title, 67);
+    pit::Bytes ld1;
+    put16(ld1, (16384 + 9) * 2);  // topic size 9, signed
+    ld1.push_back(8 * 2);         // length 8
+    ld1.insert(ld1.end(), {0, 0x80, 0, 0, 0x02, 0x00, 0x84});  // id 0, bits: space above, (2 + 64) * 2
+    ld1.insert(ld1.end(), {0x80, 1, 0, 0x82, 0xFF});            // font 1, end of paragraph, end
+    const pit::Bytes ld2 = {0, 'H', 'i', '!', 0, 0, 0, 0};
+    link(0x20, ld1, ld2, -1);
+
+    pit::Bytes ctx_entry;
+    put32(ctx_entry, static_cast<std::uint32_t>(pit::help_hash("TOP")));
+    put32(ctx_entry, 0);
+
+    // Lay out: header, the internal files, the directory last.
+    pit::Bytes f(16, 0);
+    std::vector<pit::Bytes> dir_entries;
+    auto add = [&](const char* name, const pit::Bytes& data) {
+        pit::Bytes e;
+        puts_z(e, name);
+        put32(e, static_cast<std::uint32_t>(f.size()));
+        dir_entries.push_back(e);
+        put32(f, static_cast<std::uint32_t>(data.size() + 9));
+        put32(f, static_cast<std::uint32_t>(data.size()));
+        f.push_back(0);
+        f.insert(f.end(), data.begin(), data.end());
+    };
+    add("|CONTEXT", help_btree("L4", {ctx_entry}));
+    add("|SYSTEM", system);
+    add("|TOPIC", topic);
+    const std::size_t dir_at = f.size();
+    const pit::Bytes dir = help_btree("z4", dir_entries);
+    put32(f, static_cast<std::uint32_t>(dir.size() + 9));
+    put32(f, static_cast<std::uint32_t>(dir.size()));
+    f.push_back(4);
+    f.insert(f.end(), dir.begin(), dir.end());
+    f[0] = 0x3F; f[1] = 0x5F; f[2] = 0x03; f[3] = 0x00;
+    for (int k = 0; k < 4; ++k) {
+        f[4 + k] = static_cast<std::uint8_t>(dir_at >> (8 * k));
+        f[8 + k] = 0xFF;
+        f[12 + k] = static_cast<std::uint8_t>(f.size() >> (8 * k));
+    }
+
+    const pit::HelpFile h = pit::parse_help(v(f));
+    check(h.error.empty(), "a small help file reads without error");
+    check(h.files.size() == 3 && h.file("|TOPIC") != nullptr, "the directory lists the internal files");
+    check(h.has_system && h.minor == 21 && h.records.size() == 1 && h.records[0].type == 1, "|SYSTEM and its title record");
+    check(h.contexts.size() == 1 && h.contexts[0].first == pit::help_hash("TOP"), "|CONTEXT entries");
+    check(h.links.size() == 2, "both topic links are read");
+    if (h.links.size() == 2) {
+        check(std::string(h.links[0].title.begin(), h.links[0].title.end()) == "Title", "the topic's title");
+        const auto& items = h.links[1].items;
+        using K = pit::HelpItem::Kind;
+        check(items.size() == 4 && items[0].kind == K::Paragraph && items[1].kind == K::Font && items[1].value == 1
+                  && items[2].kind == K::Text && items[3].kind == K::ParEnd,
+              "a paragraph: font, text, end of paragraph");
+        check(h.links[1].topic_size == 9 && h.links[1].topic_length == 8, "compressed signed and unsigned integers");
+        check(!items.empty() && items[0].paragraph.above == 2, "paragraph spacing");
+    }
+    const pit::Bytes cut(f.begin(), f.begin() + static_cast<std::ptrdiff_t>(f.size() - 40));
+    const pit::HelpFile c = pit::parse_help(v(cut));
+    check(!c.error.empty() && c.has_header, "a cut help file reports damage and keeps what it read");
+}
+
 int main()
 {
     check(!pit::port_version().empty(), "port_version is not empty");
@@ -851,6 +991,7 @@ int main()
     test_answer_field();
     test_results();
     test_tests();
+    test_help();
     if (failures == 0)
         std::puts("all core tests passed");
     return failures == 0 ? 0 : 1;

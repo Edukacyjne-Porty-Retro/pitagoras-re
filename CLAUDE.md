@@ -21,6 +21,7 @@ Read first:
 - [docs/textbook.md](docs/textbook.md): the Podręcznik window and its scrolling, Przykłady, example mode.
 - [docs/tools.md](docs/tools.md): Notatnik, Kalkulator and the picture editor (the platform's programs).
 - [docs/media.md](docs/media.md): the Pomocnik (HELP.BIN), sounds, Dźwięk, Standardowe ustawienia okien.
+- [docs/help.md](docs/help.md): how the original opens PIT.HLP (HLOAD.BIN, topics per window) and the WinHelp format.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).

@@ -109,7 +109,7 @@ fall through with whatever the last case left **[code]**; Pit2000 never sends th
 | 25 | z-n | kom_11 | Dzisiaj całkiem nieźle Ci idzie. | Sesja: mean above 80 |
 | 26 | z-a | kom_12 | Dzisiaj chyba nie jesteś w najlepszej formie | Sesja: mean below 40 |
 | 27 | z-s | kom_14 | Witaj! Miłej nauki! | the student dialog at start |
-| 28 | z-w | kom_15 | Do zobaczenia! | exit **[obs: `kom_15` after Wyjście]** |
+| 28 | z-w | kom_15 | Do zobaczenia! | exit, before the summary **[obs: `kom_15` logged with the summary still open, work/m6p/b2.png]** |
 | 29 | z-g | kom_16 | W razie problemów dobrze jest zajrzeć do podręcznika lub przykładów. | the Podręcznik tab **[obs: `kom_16` after clicking it]** |
 | 30 | z-n | kom_17 | Powodzenia! | an exercise window opens, outside example mode **[obs]** |
 | 31 | z-g | kom_18 | Czytaj uważnie - przykłady pomogą Ci później rozwiązać zadanie | the chooser opens in Przykłady mode |
@@ -151,7 +151,7 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
   **[code 1000:5274]**, so the positions last for one run.
 - Opcje → Standardowe ustawienia okien (515) **[code 1000:4d08]**: with an exercise window open
   (DS:3a7e > 0) the box "Aby zmiany odniosły skutek, okna z zadaniami muszą być zamknięte."
-  titled "Problem" (information icon) and nothing else; otherwise "Zostały przywrócone standardowe
+  titled "Problem" (information icon) and nothing else **[obs: work/m6p/d3.png]**; otherwise "Zostały przywrócone standardowe
   ustawienia okien." titled "Informacja", and `wpos.dat` is truncated.
 - The main window does not use `wpos.dat`: it is at 25,25, screen size less 50 in each direction
   **[code 1000:51d8]**.
