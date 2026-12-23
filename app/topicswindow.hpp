@@ -55,6 +55,8 @@ private:
 class TopicsWindow : public QWidget {
     Q_OBJECT
 public:
+    // Its height in a main window with this client height below the menu (ui.md, Tematy).
+    static int heightFor(int mainClientHeight);
     TopicsWindow(Session& session, const ExeResources& res, QWidget* parent);
     void reload();  // after the scope changed
     // The Testy tab's rows (docs/tests.md#the-testy-tab); the selection is kept by row.
@@ -79,14 +81,17 @@ signals:
     void podrecznikClicked();
 
 protected:
+    void resizeEvent(QResizeEvent*) override;
     void paintEvent(QPaintEvent*) override;
 
 private:
+    void placeChildren();
     void open(int tab, int row, bool examples);
 
     Session& session_;
     ui::BitmapButton* tabs_[3] = {};
     TopicList* lists_[3] = {};
+    QWidget* help_ = nullptr;
     ui::BitmapButton* examples_ = nullptr;
     int tab_ = 0;
     bool barsLive_ = false;  // the panel shows 0 % until the Zadania selection changes

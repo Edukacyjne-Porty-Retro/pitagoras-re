@@ -208,7 +208,12 @@ The original starts every run with the same main window, the sound on and the Po
 ## After choosing a student
 
 **Tematy** (inner window in the background) at 5,10, 510 × 568 (client 502 × 560); after a
-chooser has been opened it sits at 9,14.
+chooser has been opened it sits at 9,14. Its height is the main window's client height (toolbar
+included) less 97: 568 in 665, 800 in 897 **[obs: work/m7t/a.tree]**. The list takes all of the
+difference (392 high in the table, 624 in 897), and the panel and the buttons below it move down. The
+original sets this at start-up only; resizing the main window later leaves the height **[obs:
+work/m7t/b.tree, c.tree]**. The port follows every resize, never below 568, and keeps the selected
+topic in view.
 
 | Child (relative to the Tematy client) | Rectangle |
 |---|---|

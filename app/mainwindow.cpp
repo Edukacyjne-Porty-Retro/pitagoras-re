@@ -86,9 +86,10 @@ const QString kKeyStudent = QStringLiteral("student");
 class Client : public QWidget {
 public:
     using QWidget::QWidget;
-    void setWorkArea(QWidget* w)
+    void setWorkArea(QWidget* w, TopicsWindow* topics)
     {
         workArea_ = w;
+        topics_ = topics;
         placeWorkArea();
     }
     QSize sizeHint() const override { return {kClientWidth, kClientHeight}; }
@@ -108,10 +109,13 @@ private:
     // As high as the whole client area, so its last 49 rows are out of sight (docs/ui.md).
     void placeWorkArea()
     {
-        if (workArea_) workArea_->setGeometry(0, kToolbarHeight, width(), height());
+        if (!workArea_) return;
+        workArea_->setGeometry(0, kToolbarHeight, width(), height());
+        topics_->resize(topics_->width(), TopicsWindow::heightFor(height()));
     }
 
     QWidget* workArea_ = nullptr;
+    TopicsWindow* topics_ = nullptr;
 };
 
 // The clock: HH:MM:SS in aliased Arial 13 px, 2 px from the left, digits from 3 px below the top
@@ -183,9 +187,9 @@ MainWindow::MainWindow(Session& session, const ExeResources& res, const QString&
     setCentralWidget(client);
 
     background_ = new Background(folder, background, client);
-    client->setWorkArea(background_);
     topics_ = new TopicsWindow(session, res, background_);
     topics_->move(5, 10);
+    client->setWorkArea(background_, topics_);
     connect(topics_, &TopicsWindow::topicOpened, this, &MainWindow::openTopic);
     topics_->totals = [this](const pit::Line& group) { return store_->totals(group); };
     connect(topics_, &TopicsWindow::testOpened, this, &MainWindow::openTest);

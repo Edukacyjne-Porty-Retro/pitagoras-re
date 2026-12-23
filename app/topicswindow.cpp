@@ -14,8 +14,12 @@
 
 namespace {
 
-// The window: 510 x 568 with a 4-pixel frame; children relative to the client (docs/ui.md).
+// The window: 510 x 568 in the original's 966 x 665 main window, with a 4-pixel frame; children
+// relative to the client (docs/ui.md). A higher window has a higher list, and all below it lower.
 constexpr int kFrame = 4;
+constexpr int kWidth = 510, kHeight = 568;
+constexpr int kLessThanMain = 97;  // [obs: 568 in 665, 800 in 897, work/m7t/a.tree]
+constexpr int kButtonsY = 522;
 constexpr int kRow = 22;
 const QRect kListRect(5, 54, 490, 392);
 const QRect kPanel(2, 448, 495, 66);
@@ -76,8 +80,12 @@ void TopicList::updateScroll()
 
 void TopicList::resizeEvent(QResizeEvent* e)
 {
+    // The selected row stays in view if it was.
+    const QScrollBar* sb = verticalScrollBar();
+    const bool seen = current_ >= sb->value() && current_ < sb->value() + sb->pageStep();
     QAbstractScrollArea::resizeEvent(e);
     updateScroll();
+    if (seen && current_ >= sb->value() + sb->pageStep()) verticalScrollBar()->setValue(current_ - sb->pageStep() + 1);
 }
 
 int TopicList::rowAt(int y) const
@@ -167,7 +175,7 @@ void TopicList::keyPressEvent(QKeyEvent* e)
 TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* parent)
     : QWidget(parent), session_(session)
 {
-    setFixedSize(510, 568);
+    resize(kWidth, kHeight);
     setFont(ui::font(13));
     const QPoint c(kFrame, kFrame);  // client origin
     const char* tabNames[3][2] = {{"ZAD1", "ZAD2"}, {"POD1", "POD2"}, {"TST1", "TST2"}};
@@ -187,22 +195,40 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
             if (t == 0 && l->current() >= 0 && l->current() < static_cast<int>(l->nodes().size()))
                 emit zadaniaSelected(l->nodes()[static_cast<std::size_t>(l->current())].ids);
         });
-        lists_[t]->setGeometry(kListRect.translated(c));
         lists_[t]->setVisible(t == 0);
         connect(lists_[t], &TopicList::activated, this, [this, t](int row) { open(t, row, false); });
     }
     examples_ = new ui::BitmapButton(res.bitmap(QStringLiteral("EXAMPLE1")), res.bitmap(QStringLiteral("EXAMPLE2")),
                                     this, ui::kBorder);
-    examples_->move(c + QPoint(5, 522));
     connect(examples_, &QAbstractButton::clicked, this, [this] { open(tab_, lists_[tab_]->current(), true); });
     auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
-    help->setGeometry(QRect(c + QPoint(363, 522), QSize(124, 27)));
+    help_ = help;
     // ZakZad, ZakPod or ZakTest by the tab [code 1060:08ea, 0912, 0925] (docs/help.md).
     connect(help, &QAbstractButton::clicked, this, [this] {
         static const char* topics[] = {"ZakZad", "ZakPod", "ZakTest"};
         Help::topic(QString::fromLatin1(topics[std::clamp(tab_, 0, 2)]));
     });
+    placeChildren();
     reload();
+}
+
+int TopicsWindow::heightFor(int mainClientHeight)
+{
+    return std::max(kHeight, mainClientHeight - kLessThanMain);
+}
+
+void TopicsWindow::placeChildren()
+{
+    const QPoint c(kFrame, kFrame);
+    const int more = height() - kHeight;
+    for (TopicList* l : lists_) l->setGeometry(kListRect.translated(c).adjusted(0, 0, 0, more));
+    examples_->move(c + QPoint(5, kButtonsY + more));
+    help_->setGeometry(QRect(c + QPoint(363, kButtonsY + more), QSize(124, 27)));
+}
+
+void TopicsWindow::resizeEvent(QResizeEvent*)
+{
+    placeChildren();
 }
 
 void TopicsWindow::reload()
@@ -284,13 +310,15 @@ void TopicsWindow::paintEvent(QPaintEvent*)
     // The page's top edge: black right of the tabs, white everywhere but under the open tab [obs].
     // Without the Testy tab the black line starts after Podręcznik [obs: work/m6h/z2.png].
     p.drawLine(tabs_[2]->isVisible() ? 373 : 248, 45, 492, 45);
-    p.drawLine(2, 45, 2, 446);
+    const int more = height() - kHeight;
+    p.drawLine(2, 45, 2, 446 + more);
     p.setPen(ui::kWhite);
     const int open = 2 + 125 * tab_;
     if (open + 1 > 3) p.drawLine(3, 46, open, 46);
     p.drawLine(open + 124, 46, 490, 46);
-    p.drawLine(3, 46, 3, 446);
-    // The progress panel: two bars with red titles (results are M6).
+    p.drawLine(3, 46, 3, 446 + more);
+    // The progress panel: two bars with red titles, at the bottom of the window.
+    p.translate(0, more);
     p.setPen(ui::kGroove);
     p.drawLine(3, 447, w - 1, 447);
     p.setPen(ui::kBorder);
