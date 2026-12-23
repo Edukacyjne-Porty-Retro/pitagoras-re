@@ -149,5 +149,41 @@ and the topic's title.
   `tools/pitfmt.py`. Both print PIT.HLP in the canonical dump ([formats.md](formats.md#canonical-dump)),
   identical on the file and on 200 damaged copies in `tools/difftest.py`. `pit::help_hash` finds a
   topic by its context string.
-- To come in this slice: a help window that shows the contents of `Pit.cnt` and the topics with their
-  fonts, pictures and jumps; the Pomoc buttons and F1 opening their topics.
+- In place of HLOAD.BIN and WinHelp, the port shows PIT.HLP in a window of its own
+  (`app/helpwindow.cpp`), read from the user's copy at run time (nothing of it is shipped):
+  - **Help Topics** (menu 307, the toolbar's Pomoc): "Tematy pomocy: Pitagoras 2000", the books and
+    pages of `Pit.cnt` (`:Title`, then `level text` for a book and `level text=context` for a page).
+    Wyświetl or a double click opens a page. WinHelp 4's Indeks and Znajdź tabs are not reproduced.
+  - **A topic** (each Pomoc button and F1): the window "main" of |SYSTEM record 6 [data]: caption
+    "Pitagoras 2000"; place 653, 102, 360 × 600 in 1/1024 of the screen; background `FF FF E2`, and
+    `FF FF CE` for the non-scrolling region, which holds each topic's title. Buttons Spis treści,
+    Wstecz (history), << and >> (the browse sequence of the topic header). The text is laid out from
+    the paragraph records: spacing above and below, indents, tab stops (half points, 1/144 inch);
+    the fonts of |FONT; pictures by reference, `bmc` in the line and `bml` at the left margin with
+    the text beside it; jumps green and underlined, as WinHelp draws them.
+  - Jumps 0xE2/0xE3/0xE6/0xE7 hold the target's **context hash**, found through |CONTEXT; 0xE0/0xE1
+    (WinHelp 3.0) a topic offset **[data: all 25 jumps of PIT.HLP are 0xE3 and each value is a hash
+    in |CONTEXT]**. Topics are numbered by the topic headers in file order; |TTLBTREE's offsets,
+    sorted, match them title for title **[data]**.
+  - A context string not in the file (the `t…` names) shows the port's own box "Temat pomocy nie
+    istnieje." (WinHelp's own wording is not reproduced).
+- Which topic opens where, from the code (table above):
+  - Zakres `OkZakres`, Wybór ucznia `OkWybUcz`, the chooser `PrzykWyb`/`ZakZad`, the results windows
+    `OkWyn…`: the Pomoc button and F1. Each of these windows has one call in its button handler and
+    one in its key handler under wParam 0x70 (VK_F1) **[code 1010:0023, 1010:00b2]**.
+  - Tematy's Pomoc: by the tab. The main window's F1 sends the empty topic, so nothing opens.
+  - The exercise window: the toolbar's Pomoc `PasOkZad` (`OkPrzyk` in example mode); the answer
+    window's MBTHELP2 and F1 `OkOdp`; F1 elsewhere in the window `RozZad` (`OkPrzyk` in example mode,
+    `Testy` in test mode). In test mode the original's handler sends `Testy` under F1 and then, with
+    no test of the key, `RozZad` too **[code 1030:0771–07b8]**; which one WinHelp ends on is
+    **[unconfirmed]**, and the port opens `Testy`.
+  - The hints window and the textbook: F1 `Rozzad`. The handler picks `ZakPod` when the page
+    object's byte +0x8d is set **[code 1030:29f8–2a2e]**; the textbook and the hints both draw the
+    `[NX]` rule that +0x8d suppresses ([render.md](render.md)), so both have it clear and send
+    `Rozzad`.
+- Under Wine the original's help shows the contents topic ("Charakterystyka programu") for every
+  Pomoc button, because Wine's WinHelp ignores the `JumpID` macro HLOAD.BIN sends after
+  HELP_CONTENTS, and Help Topics (HELP_FINDER) opens nothing **[obs: work/m6h/c1.png, c2.png]**.
+  This is Wine's limit, not the program's; the port opens the topic.
+- `pitagoras --screen help --topic CONTEXT [--item N]` draws a topic (following its Nth jump);
+  `--screen helpcontents` the contents. `PIT_TRACE_HELP=1` prints each topic the port opens.

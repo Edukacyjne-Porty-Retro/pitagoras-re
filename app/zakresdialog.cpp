@@ -1,5 +1,6 @@
 #include "zakresdialog.hpp"
 
+#include "helpwindow.hpp"
 #include "systemfont.hpp"
 
 #include "exeresources.hpp"
@@ -57,7 +58,8 @@ ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWi
     ok->setGeometry(140, 286, 90, 26);
     connect(ok, &QAbstractButton::clicked, this, &QDialog::accept);
     auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
-    help->setGeometry(245, 286, 90, 26);  // the help viewer is M6
+    help->setGeometry(245, 286, 90, 26);
+    Help::bind(this, help, QStringLiteral("OkZakres"));  // [code 1010:0023, 00b2]
     refresh();
 }
 

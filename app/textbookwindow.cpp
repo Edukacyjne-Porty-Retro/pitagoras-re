@@ -1,6 +1,7 @@
 #include "textbookwindow.hpp"
 
 #include "exeresources.hpp"
+#include "helpwindow.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
 #include "widgets.hpp"
@@ -204,6 +205,9 @@ void TextbookWindow::keyPressEvent(QKeyEvent* e)
     case Qt::Key_PageUp: pageUp(); break;
     case Qt::Key_Down: lineDown(); break;
     case Qt::Key_Up: lineUp(); break;
+    // F1: the textbook is the same window as the hints, its page's +0x8d clear (its rules are drawn,
+    // docs/render.md), so Rozzad [code 1030:2a2e] (docs/help.md).
+    case Qt::Key_F1: Help::topic(QStringLiteral("Rozzad")); break;
     default: QWidget::keyPressEvent(e); return;
     }
 }

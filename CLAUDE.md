@@ -198,6 +198,13 @@ Wskazówka N times, which opens the hint pictures when a page has them):
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen exercise --topic Symetria --question 2 --type 12+3 --png work/exercise.png
 ```
 
+A help topic by its context string (`--item N` follows its Nth jump), or the contents
+(`--screen helpcontents`); `PIT_TRACE_HELP=1` prints each topic a button or F1 opens:
+
+```bash
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen help --topic MenuPasek --png work/help.png
+```
+
 A button's tip, as the original draws it:
 
 ```bash

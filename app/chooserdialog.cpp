@@ -1,5 +1,6 @@
 #include "chooserdialog.hpp"
 
+#include "helpwindow.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
 #include "session.hpp"
@@ -93,6 +94,8 @@ ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::
         w->setGeometry(40, b.y, 93, 25);
         if (b.y == 225) connect(w, &QAbstractButton::clicked, this, &QDialog::accept);
         if (b.y == 255) connect(w, &QAbstractButton::clicked, this, &QDialog::reject);
+        // PrzykWyb for Przykłady, ZakZad for the exercises [code 1020:0032-01a5].
+        if (b.y == 285) Help::bind(this, w, examples ? QStringLiteral("PrzykWyb") : QStringLiteral("ZakZad"));
     }
     if (!entries_.empty()) list_->setCurrentRow(0);
     list_->setFocus();

@@ -39,6 +39,7 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     pagelayout.hpp
     pagepainter.cpp
     pagepainter.hpp
+    helpwindow.cpp
     pomocnik.cpp
     pomocnik.hpp
     sounds.cpp

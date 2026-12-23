@@ -1,5 +1,6 @@
 #include "studentdialog.hpp"
 
+#include "helpwindow.hpp"
 #include "widgets.hpp"
 
 #include "exeresources.hpp"
@@ -66,7 +67,7 @@ StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &StudentDialog::accept);
     connect(button(QStringLiteral("Usuń"), 117), &QPushButton::clicked, this, &StudentDialog::removeSelected);
-    button(QStringLiteral("Pomoc"), 207);  // the help viewer is M6
+    Help::bind(this, button(QStringLiteral("Pomoc"), 207), QStringLiteral("OkWybUcz"));  // [code 1028:0023, 032d]
     edit_->setFocus();
 }
 

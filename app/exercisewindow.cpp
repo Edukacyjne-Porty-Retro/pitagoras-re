@@ -1,6 +1,7 @@
 #include "exercisewindow.hpp"
 
 #include "exeresources.hpp"
+#include "helpwindow.hpp"
 #include "pagelayout.hpp"
 #include "pagepainter.hpp"
 #include "resultswindows.hpp"
@@ -451,6 +452,16 @@ void HintsWindow::resizeEvent(QResizeEvent* e)
     down_->move(c.topLeft() + QPoint(c.width() - kHintsArrowsLeft, c.height() - kHintsDownLess));
 }
 
+void HintsWindow::keyPressEvent(QKeyEvent* e)
+{
+    // F1: Rozzad, as the page object's +0x8d is clear here (ZakPod when set) [code 1030:2a1b, 2a2e].
+    if (e->key() == Qt::Key_F1) {
+        Help::topic(QStringLiteral("Rozzad"));
+        return;
+    }
+    InnerWindow::keyPressEvent(e);
+}
+
 void HintsWindow::paintClient(QPainter& p)
 {
     InnerWindow::paintClient(p);
@@ -567,8 +578,12 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
         });
     }
     // Notes (MBT7) and the picture editor (MBT8) start other programs (docs/tools.md). Help
-    // (MBTHELP) opens PIT.HLP, M6 slice 6.
+    // (MBTHELP): PasOkZad, OkPrzyk in example mode [code 1030:e265, e278]; the answer window's
+    // MBTHELP2 and F1: OkOdp [code 1070:47d6, 480a] (docs/help.md).
     connect(tools_[5], &QAbstractButton::clicked, this, &ExerciseWindow::notesRequested);
+    connect(tools_[10], &QAbstractButton::clicked, this,
+            [this] { Help::topic(example_ ? QStringLiteral("OkPrzyk") : QStringLiteral("PasOkZad")); });
+    connect(answer_->editor(), &AnswerEditor::helpRequested, this, [] { Help::topic(QStringLiteral("OkOdp")); });
     connect(tools_[6], &QAbstractButton::clicked, this, &ExerciseWindow::paintRequested);
     // Next and previous question; greyed at the ends (a one-question exercise has both greyed) [obs].
     connect(tools_[7], &QAbstractButton::clicked, this, [this] {
@@ -588,6 +603,17 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
 }
 
 ExerciseWindow::~ExerciseWindow() = default;
+
+void ExerciseWindow::keyPressEvent(QKeyEvent* e)
+{
+    // F1: Testy in test mode, RozZad, or OkPrzyk in example mode [code 1030:078c-07b8]. In test mode
+    // the original sends Testy and then RozZad; the port opens Testy (docs/help.md).
+    if (e->key() == Qt::Key_F1) {
+        Help::topic(test_ ? QStringLiteral("Testy") : example_ ? QStringLiteral("OkPrzyk") : QStringLiteral("RozZad"));
+        return;
+    }
+    QWidget::keyPressEvent(e);
+}
 
 void ExerciseWindow::setTest(const QString& section, const QString& student)
 {

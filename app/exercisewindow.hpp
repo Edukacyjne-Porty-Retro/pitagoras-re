@@ -131,6 +131,7 @@ signals:
 protected:
     void paintClient(QPainter& p) override;
     void resizeEvent(QResizeEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
 
 private:
     class Page;
@@ -193,6 +194,7 @@ signals:
 protected:
     void paintEvent(QPaintEvent*) override;
     void closeEvent(QCloseEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
 
 private:
     void showQuestion(int q);

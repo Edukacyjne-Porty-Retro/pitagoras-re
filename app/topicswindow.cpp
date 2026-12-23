@@ -1,9 +1,11 @@
 #include "topicswindow.hpp"
 
+#include "helpwindow.hpp"
 #include "exeresources.hpp"
 #include "session.hpp"
 #include "widgets.hpp"
 
+#include <algorithm>
 #include <QFontMetrics>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -189,7 +191,12 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
     examples_->move(c + QPoint(5, 522));
     connect(examples_, &QAbstractButton::clicked, this, [this] { open(tab_, lists_[tab_]->current(), true); });
     auto* help = new ui::PushButton(QStringLiteral("Pomoc"), this);
-    help->setGeometry(QRect(c + QPoint(363, 522), QSize(124, 27)));  // the help viewer is M6
+    help->setGeometry(QRect(c + QPoint(363, 522), QSize(124, 27)));
+    // ZakZad, ZakPod or ZakTest by the tab [code 1060:08ea, 0912, 0925] (docs/help.md).
+    connect(help, &QAbstractButton::clicked, this, [this] {
+        static const char* topics[] = {"ZakZad", "ZakPod", "ZakTest"};
+        Help::topic(QString::fromLatin1(topics[std::clamp(tab_, 0, 2)]));
+    });
     reload();
 }
 

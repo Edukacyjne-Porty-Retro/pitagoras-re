@@ -1,5 +1,6 @@
 #include "resultswindows.hpp"
 
+#include "helpwindow.hpp"
 #include "exeresources.hpp"
 #include "session.hpp"
 #include "studentstore.hpp"
@@ -89,7 +90,7 @@ SummaryDialog::SummaryDialog(Session& session, StudentStore& store, QWidget* par
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
     connect(button(this, QStringLiteral("Anuluj"), QRect(170, 325, 80, 24)), &QPushButton::clicked, this,
             &QDialog::reject);
-    button(this, QStringLiteral("Pomoc"), QRect(260, 325, 80, 24));  // help is slice 6
+    Help::bind(this, button(this, QStringLiteral("Pomoc"), QRect(260, 325, 80, 24)), QStringLiteral("OkWynKoniec"));  // [code 1090:0145, 1055]
 }
 
 void SummaryDialog::paintEvent(QPaintEvent*)
@@ -130,7 +131,7 @@ OverallDialog::OverallDialog(Session& session, StudentStore& store, QWidget* par
     auto* ok = button(this, QStringLiteral("OK"), QRect(340, 288, 120, 24));
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    button(this, QStringLiteral("Pomoc"), QRect(470, 288, 120, 24));
+    Help::bind(this, button(this, QStringLiteral("Pomoc"), QRect(470, 288, 120, 24)), QStringLiteral("OkWynOg"));  // [code 1090:0fac, 1714]
 }
 
 void OverallDialog::paintEvent(QPaintEvent*)
@@ -213,7 +214,7 @@ SessionDialog::SessionDialog(Session& session, StudentStore& store, QWidget* par
     auto* ok = button(this, QStringLiteral("OK"), QRect(315, 370, 120, 24));
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    button(this, QStringLiteral("Pomoc"), QRect(450, 370, 120, 24));
+    Help::bind(this, button(this, QStringLiteral("Pomoc"), QRect(450, 370, 120, 24)), QStringLiteral("OkWynSes"));  // [code 1090:101b, 16e8]
     (void)session;
 }
 
@@ -279,7 +280,7 @@ ProgressDialog::ProgressDialog(StudentStore& store, const ExeResources& res, QWi
     auto* ok = button(this, QStringLiteral("OK"), QRect(320, 388, 120, 24));
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    button(this, QStringLiteral("Pomoc"), QRect(450, 388, 120, 24));
+    Help::bind(this, button(this, QStringLiteral("Pomoc"), QRect(450, 388, 120, 24)), QStringLiteral("OkWynPost"));  // [code 1090:0fe4, 2e52]
     // |<  <<  <  >  >>  >| (1090:3264, 32ba, …, 3382, 33f9, 34b4)
     for (int k = 0; k < 6; ++k) {
         const QString n = QStringLiteral("NAV%1").arg(k + 1);
@@ -386,7 +387,7 @@ TestsDialog::TestsDialog(const std::vector<pit::TestRow>& rows, QWidget* parent)
     auto* ok = button(this, QStringLiteral("OK"), QRect(310, height_ - 57, 120, 24));
     ok->setDefault(true);
     connect(ok, &QPushButton::clicked, this, &QDialog::accept);
-    button(this, QStringLiteral("Pomoc"), QRect(440, height_ - 57, 120, 24));
+    Help::bind(this, button(this, QStringLiteral("Pomoc"), QRect(440, height_ - 57, 120, 24)), QStringLiteral("OkWynTest"));  // [code 1090:225d, 228b]
 }
 
 void TestsDialog::paintEvent(QPaintEvent*)

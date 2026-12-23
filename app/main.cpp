@@ -20,6 +20,7 @@
 #include "mainwindow.hpp"
 #include "session.hpp"
 #include "topicswindow.hpp"
+#include "helpwindow.hpp"
 #include "pomocnik.hpp"
 #include "zakresdialog.hpp"
 #include "pagelayout.hpp"
@@ -270,6 +271,7 @@ int main(int argc, char** argv)
         try {
             const ExeResources res(cli.value(dataOpt));
             Session session(cli.value(dataOpt));
+            Help::setFolder(cli.value(dataOpt));
             MainWindow main(session, res, cli.value(backgroundOpt));
             if (cli.isSet(screenOpt)) {
                 const QString name = cli.value(screenOpt);
@@ -303,7 +305,7 @@ int main(int argc, char** argv)
                         const std::pair<const char*, int> keys[] = {
                             {":left", Qt::Key_Left}, {":right", Qt::Key_Right}, {":up", Qt::Key_Up},
                             {":down", Qt::Key_Down}, {":bs", Qt::Key_Backspace}, {":del", Qt::Key_Delete},
-                            {":ret", Qt::Key_Return}};
+                            {":ret", Qt::Key_Return}, {":f1", Qt::Key_F1}};
                         const std::pair<const char*, int> buttons[] = {
                             {":frac", 0}, {":root", 1}, {":pow", 2}, {":clear", 11}};
                         bool done = false;
@@ -333,7 +335,25 @@ int main(int argc, char** argv)
                             }
                     }
                 };
-                if (name == QStringLiteral("pomocnik")) {
+                if (name == QStringLiteral("help") || name == QStringLiteral("helpcontents")) {
+                    // A help topic by its context string (--topic), or the contents of Pit.cnt.
+                    if (name == QStringLiteral("help")) {
+                        Help::topic(cli.value(topicOpt));
+                        w = Help::window();
+                        // --item N follows the topic's Nth jump.
+                        if (w && cli.isSet(itemOpt) && !Help::window()->followJump(cli.value(itemOpt).toInt())) {
+                            std::fputs("pitagoras: the topic has no such jump\n", stderr);
+                            return 1;
+                        }
+                    } else {
+                        Help::contents();
+                        w = Help::contentsDialog();
+                    }
+                    if (!w) {
+                        std::fputs("pitagoras: no such help topic\n", stderr);
+                        return 1;
+                    }
+                } else if (name == QStringLiteral("pomocnik")) {
                     // The Pomocnik's window as it starts (z-s, first frame).
                     main.startPomocnik();
                     w = main.pomocnik();
@@ -451,7 +471,7 @@ int main(int argc, char** argv)
                         w = exercise;
                     }
                 } else if (name != QStringLiteral("main")) {
-                    std::fputs("pitagoras: --screen expects main, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
+                    std::fputs("pitagoras: --screen expects main, help, helpcontents, pomocnik, student, zakres, chooser, exercise, summary, overall, session, progress, testy, test, testresult, tests, textbook or example\n", stderr);
                     return 2;
                 }
                 // Typed to the end, the exercise closed: the main window instead.

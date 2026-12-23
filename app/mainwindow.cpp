@@ -1,5 +1,6 @@
 #include "mainwindow.hpp"
 
+#include "helpwindow.hpp"
 #include "exercisewindow.hpp"
 
 #include "chooserdialog.hpp"
@@ -55,6 +56,7 @@ constexpr int kCmdProgress = 311;  // Wyniki → Postępy w nauce
 constexpr int kCmdTests = 912;     // Wyniki → Wyniki testów (also the toolbar's Testy)
 constexpr int kCmdBackground = 525;
 constexpr int kCmdStdWindows = 515;  // Opcje → Standardowe ustawienia okien
+constexpr int kCmdHelp = 307;        // Pomoc → Pitagoras and the toolbar's Pomoc
 constexpr int kCmdPomocnik = 520;    // Opcje → Pomocnik
 constexpr int kCmdSound = 521;       // Opcje → Dźwięk
 constexpr int kCmdNotes = 305;       // Narzędzia → Notatnik, also the toolbar's Notes
@@ -278,6 +280,8 @@ void MainWindow::command(int id)
         togglePomocnik(a ? a->isChecked() : !pomocnik_);
     } else if (id == kCmdStdWindows)
         restoreWindows();
+    else if (id == kCmdHelp)
+        Help::contents();  // hload.bin pit.hlp hlpindex: Help Topics [code 1000:2cf6, 2dcd] (docs/help.md)
 }
 
 QAction* MainWindow::menuAction(int id) const
