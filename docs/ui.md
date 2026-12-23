@@ -391,7 +391,7 @@ Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 
 |---|---|---|
 | Pytanie | 14,14, sized to its text (421 × 105 for 7SYM-01 #4, 410 × 125 for FU-PW-07) | caption −1,−1 (width − 7) × 20 |
 | Odpowiedź (window text "MathEdit") | 222,259 395 × 190, client offset 3,3 | caption −1,−1 395 × 20; twelve keys 22 × 22 at *y* 25, *x* = 10, 36, 62, 90, 115, 140, 165, 190, 215, 240, 265, 291 (fraction, root, power, π, ∞, ∪, ∅, ‹, ›, T, N, C, by the screenshot); OK 320,25 32 × 22; the book (help) 360,24 25 × 24 |
-| Wskazówki | 14, 12 below Pytanie (131 for 7SYM-01, 151 for FU-PW-07), 447 wide, bottom at 537 | caption −1,−1 440 × 20; Wskazówka (button 350) 5,25 110 × 24; page 5,55 389 wide, 70 less high than the client (328, 308); scroll arrows 404,55 and 404,(client height − 47), 22 × 32 |
+| Wskazówki | 14, 12 below Pytanie (131 for 7SYM-01, 151 for FU-PW-07), 447 wide, bottom at 537 ([at other sizes](#resizing-the-exercise-window)) | caption −1,−1 440 × 20; Wskazówka (button 350) 5,25 110 × 24; page 5,55 389 wide, 70 less high than the client (328, 308); scroll arrows 404,55 and 404,(client height − 47), 22 × 32 |
 | Obrazki | 34,54 505 × 405 for 7SYM-01 | caption −1,−1 498 × 20 |
 | Wskazówki - rysunki | 24,24 204 × 475 for FU-PW-07 | caption −1,−1 197 × 20 |
 
@@ -403,7 +403,7 @@ Pytanie's size comes from its text [code 1030:afce, run when the window is made 
 question or its text changes]: each line is measured from *x* 10 (text with GetTextExtent, `$…$`
 with the maths measurer) and the window is the widest line's right edge + 85 wide; the line tops
 start at 30 and the window is the last line's bottom + 35 high. Wskazówki follows it: 12 pixels
-below, down to 537 **[obs: the two exercises in the table]**. The port measures with its own
+below, down to 537 **[obs: the two exercises in the table]**, but only when the window opens. The port measures with its own
 layout; with this machine's Arial it gives 413 × 125 for FU-PW-07's 410 × 125 **[obs]**.
 
 Details of the inner windows **[obs]**:
@@ -420,6 +420,35 @@ Details of the inner windows **[obs]**:
   the bottom right) drawn by the hints window; below it the horizontal scroll bar. After the last
   page the down arrow shows SC_RED (red) instead of SC_DOWN1; when is **[unconfirmed]**.
 - The Wskazówka button is disabled after the last page (grey embossed text).
+
+### Resizing the exercise window
+
+Its frame can be dragged **[data: style 94cf0000]**. In outer sizes *W* × *H* (the client is 8 narrower
+and 34 lower):
+
+- It opens 639 wide at x = screen width − 689, y = 115, down to 50 above the screen's bottom (*H* =
+  screen height − 165), or with the last one's place and size ([media.md](media.md#standardowe-ustawienia-okien-and-wposdat))
+  **[code 1030:db56; obs: 603 high on 768, 835 on 1000, work/m7r/a.tree]**. The smallest size is
+  550 × 250 **[code 1030:281f; obs: f.tree]**.
+- A new size changes only the work area, which fills the client from *y* 37 down; the inner windows
+  keep their places and sizes, even out of sight **[code 1030:a808; obs: e.tree, f.tree]**. The
+  points box stays 170 left of the client's right edge **[obs: e.png, f.png]**.
+- The inner windows are placed once, when the window opens **[code 1030:ddb5-de7d; obs: a.tree, b.tree]**:
+  Wskazówki is 0.7 *W* wide (*W* − 30 in example mode), 12 below Pytanie, and ends 5 pixels below
+  the work area; Odpowiedź is at *x* = *W* − 417 **[code; obs only for 639]**, *y* 259.
+- The caption drags an inner window (it passes the press on to its window as a caption press
+  **[code 10a0:24ed]**); a click anywhere in one brings it to the front **[obs: h.tree]**. The red
+  frame in the toolbar does not follow **[obs: d.png]**.
+- Pytanie and Odpowiedź stop at the work area's edges **[code 1030:9c7a, 1070:0084; obs: i.tree]**; Wskazówki and the
+  hint pictures stop at the left and top, and with 60 pixels left at the right and bottom **[code
+  1030:0206, 1030:a0cf; obs: k.tree]**. Obrazki has no limit **[code: no `WM_MOVE` entry]**;
+  the port gives it the 60-pixel rule, so that it cannot be lost.
+- The edges of all but Odpowiedź can be dragged **[data: styles; obs: c.tree]**; Wskazówki's smallest
+  size is 200 × 180 **[code 1030:2c89]**, the others' 112 × 27 in the port **[unconfirmed]**. A
+  question change gives Pytanie its text's size again and moves nothing **[code 1030:14f5]**.
+
+The port's opening height also stays clear of a panel or dock at the screen's bottom. `--size` draws
+the window at another client size.
 
 ### Tips
 

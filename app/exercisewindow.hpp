@@ -37,6 +37,13 @@ public:
     QRect clientRect() const;
     void setTitle(const QString& title);
 
+    // How far the user can move the window in the work area (ui.md#resizing-the-exercise-window):
+    // wholly inside it, or until 60 pixels of it are left at the right and bottom.
+    enum class Reach { Inside, Overhang };
+    void setReach(Reach r) { reach_ = r; }
+    // Lets the user drag its frame's edges, down to this size.
+    void setResizable(QSize smallest);
+
 signals:
     void closed();
 
@@ -44,13 +51,28 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void showEvent(QShowEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    bool eventFilter(QObject* o, QEvent* e) override;
     // Paints the client area, translated so that 0,0 is its top-left corner.
     virtual void paintClient(QPainter& p);
 
 private:
     class Caption;
+    void startDrag(QPoint global, Qt::Edges edges);  // no edges: moves the window
+    void dragTo(QPoint global);
+    QPoint within(QPoint at, QSize size) const;
+    Qt::Edges edgesAt(QPoint at) const;
+
     Caption* caption_;
     int frame_;
+    Reach reach_ = Reach::Overhang;
+    QSize smallest_;  // empty: not resizable
+    bool dragging_ = false;
+    Qt::Edges dragEdges_;
+    QPoint dragFrom_;
+    QRect dragStart_;
 };
 
 // A text page drawn from layout operations, white, at the client's origin.
@@ -136,11 +158,14 @@ protected:
 
 private:
     class Page;
+    void layoutText();  // the shown pages, at the page's width
     ui::PushButton* button_;
     ui::BitmapButton* up_;
     ui::BitmapButton* down_;
     std::vector<std::string> pictures_;
     Page* page_;
+    pit::Lines shown_;  // the lines of the pages shown
+    bool inside_ = false;  // `\inside`: the pictures stay on the page
     int bottom_ = 0;  // where the shown text ends
     int wheelRest_ = 0;
     QScrollBar* hbar_;
@@ -160,6 +185,12 @@ public:
     ExerciseWindow(const QString& dataFolder, const ExeResources& res, const QString& topic, pit::Exercise exercise,
                    QWidget* parent);
     ~ExerciseWindow() override;
+
+    // The client size a window opens with on this screen: 631 wide, the frame ending 50 pixels above
+    // the screen's bottom.
+    static QSize openingSize(const QRect& screen, const QRect& available);
+    // Gives the window its size before it is shown, and places the inner windows for it.
+    void openAt(QSize client);
 
     // Opens the hints window, as the fourth toolbar button does (screen tests).
     void openHints();
@@ -198,8 +229,11 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void closeEvent(QCloseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
+    void placeWork();
+    void placeInner();
     void showQuestion(int q);
     void syncHintPictures(bool reveal);
     void open(InnerWindow* w, int tool);

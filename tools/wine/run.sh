@@ -8,8 +8,9 @@
 # --keep  do not reset C:\PIT-D first (keep the state of the previous run)
 # --steps file of UI steps run after --wait, one per line (screen coordinates of the display, 1024x768
 #         unless PIT_SCREEN gives another size):
-#         click X Y | dclick X Y | move X Y | focus | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
+#         click X Y | dclick X Y | move X Y | drag X1 Y1 X2 Y2 | size CLASS W H | focus | key KEYS | type TEXT | sleep SECONDS | shot FILE | # comment
 #         | wnd FILE [HWND] (the window tree, or one window in detail, from winedbg "info wnd")
+#         (size sets a top-level window's outer size, from work/winsize.exe, tools/wine/winsize.c)
 #         | tree FILE (every window with class, text, id, style and screen rectangles, from
 #           work/wndtree.exe: i686-w64-mingw32-gcc -O2 -s -o work/wndtree.exe tools/wine/wndtree.c)
 # Prints the visible top-level window titles. Exits non-zero if no window appeared.
@@ -52,6 +53,13 @@ if [[ -n "$steps" ]]; then
             ''|'#'*) ;;
             click)  read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" click 1; sleep 1 ;;
             dclick) read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" click --repeat 2 1; sleep 1 ;;
+            # drag: in steps, so that a frame's sizing loop follows; the button is released at the end.
+            drag)   read -r x y x2 y2 <<<"$rest"; xdotool mousemove "$x" "$y"; sleep 0.3; xdotool mousedown 1; sleep 0.3
+                    for k in 1 2 3 4 5; do xdotool mousemove $((x + (x2 - x) * k / 5)) $((y + (y2 - y) * k / 5)); sleep 0.2; done
+                    xdotool mouseup 1; sleep 1 ;;
+            # size: what dragging a top-level window's frame does (no window manager here draws the frame).
+            size)   read -r cls w h <<<"$rest"
+                    timeout 60 wine "$(dirname "${BASH_SOURCE[0]}")/../../work/winsize.exe" "$cls" "$w" "$h" 2>/dev/null || true; sleep 1 ;;
             move)   read -r x y <<<"$rest"; xdotool mousemove "$x" "$y" ;;
             # focus: give the keyboard to the window under the pointer for good, so that keys
             # still reach it after the pointer moves away (no window manager: focus follows it).

@@ -170,5 +170,5 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
   ([ui.md](ui.md#kept-between-runs)).
 - Window positions: the port keeps the last closed exercise window's place and size in memory for
   the run (not in a file, as the original's lasts only one run anyway); 515 forgets it with the
-  original's boxes. The port's exercise window is not resizable, so only its place is restored
-  **[the original's resizable layout is not ported]**.
+  original's boxes. The layout at other sizes is in
+  [ui.md](ui.md#resizing-the-exercise-window).

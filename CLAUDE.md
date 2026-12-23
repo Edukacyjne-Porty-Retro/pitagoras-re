@@ -198,7 +198,8 @@ build/cli/pit-tool type 12+3 :left :left :bs
 The exercise window of a topic (`--question N` fixes the exercise; `--hint` opens the hints after one
 click on Wskazówka, `--pane` the picture pane; `--type STEP`, repeatable, types into the answer field
 with the same steps plus `:pow` and `:ret`; `--item N` takes the list's Nth file, `--reveals N` clicks
-Wskazówka N times, which opens the hint pictures when a page has them):
+Wskazówka N times, which opens the hint pictures when a page has them; the window's height follows the
+screen, 569 on one 768 high, and `--size WxH` gives another client size):
 
 ```bash
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000" --screen exercise --topic Symetria --question 2 --type 12+3 --png work/exercise.png
@@ -255,7 +256,7 @@ image once with `tools/wine/container.sh build`; needs rootless Podman):
 tools/wine/container.sh tools/wine/run.sh --shot work/shot.png --wait 20
 ```
 
-`--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `move X Y`, `focus`, `key K`, `type T`,
+`--steps FILE` drives the UI afterwards (`click X Y`, `dclick X Y`, `move X Y`, `drag X1 Y1 X2 Y2`, `size CLASS W H`, `focus`, `key K`, `type T`,
 `sleep N`, `shot FILE`, `tree FILE` for every window with its rectangles; `wnd FILE` for winedbg's bare tree). `tools/wine/steps/textbook.steps` opens the first
 textbook topic, `tools/wine/steps/exercise.steps` an exercise, `tools/wine/steps/pane.steps` an
 exercise's picture pane, `tools/wine/steps/answer.steps` two wrong answers (`move X Y` parks the pointer; keys go to the window under it, or to the one
@@ -265,7 +266,8 @@ student no longer crashes and windows shown with `SetWindowPos` keep their size 
 visual theme off (`docs/ui.md#standard-controls`).
 
 `tree` needs `work/wndtree.exe`, built once with the host's MinGW; `tools/wndtree.py` prints a recorded
-tree with rectangles relative to each parent (`docs/ui.md`):
+tree with rectangles relative to each parent (`docs/ui.md`). `size` needs `work/winsize.exe`, built the
+same way from `tools/wine/winsize.c`:
 
 ```bash
 i686-w64-mingw32-gcc -O2 -s -o work/wndtree.exe tools/wine/wndtree.c

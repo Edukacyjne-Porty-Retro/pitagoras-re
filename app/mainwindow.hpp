@@ -152,6 +152,6 @@ private:
     QPointer<QDialog> about_;
     // DS:2dac: set by the student dialog and Zakres; the next Zadania selection sends no remark 14.
     bool tematyQuiet_ = false;
-    // The last closed exercise window's place, for this run (wpos.dat in the original).
-    std::optional<QPoint> exercisePos_;
+    // The last closed exercise window's place and client size, for this run (wpos.dat in the original).
+    std::optional<QRect> exercisePlace_;
 };

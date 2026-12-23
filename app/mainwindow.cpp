@@ -483,7 +483,7 @@ void MainWindow::restoreWindows()
     }
     QMessageBox::information(this, QStringLiteral("Informacja"),
                              QString::fromUtf8("Zostały przywrócone standardowe ustawienia okien."));
-    exercisePos_.reset();
+    exercisePlace_.reset();
     // The port keeps the main window's place and size too.
     if (isMaximized() || isFullScreen()) showNormal();
     resize(sizeHint());
@@ -492,13 +492,16 @@ void MainWindow::restoreWindows()
 
 void MainWindow::placeExercise(ExerciseWindow* w)
 {
-    // 1030:db56: without a saved place, 50 pixels from the screen's right edge and 115 from its top.
-    // The window's frame is 4 pixels and its caption 26 more (639 x 603 for the 631 x 569 client).
-    if (exercisePos_) {
-        w->move(*exercisePos_);
+    // 1030:db56: without a saved place, 50 pixels from the screen's right edge and 115 from its top,
+    // down to 50 above its bottom.
+    if (exercisePlace_) {
+        w->openAt(exercisePlace_->size());
+        w->move(exercisePlace_->topLeft());
         return;
     }
-    const QRect screen = this->screen() ? this->screen()->geometry() : QRect(0, 0, 1024, 768);
+    const QScreen* s = this->screen();
+    const QRect screen = s ? s->geometry() : QRect(0, 0, 1024, 768);
+    w->openAt(ExerciseWindow::openingSize(screen, s ? s->availableGeometry() : screen));
     w->move(screen.right() + 1 - (w->width() + 8) - 50, screen.top() + 115);
 }
 
@@ -512,8 +515,10 @@ void MainWindow::connectExercise(ExerciseWindow* w, bool example)
         if (soundOn_ && !list.isEmpty())
             effects_->play(list.at(static_cast<int>(QRandomGenerator::global()->bounded(list.size()))));
     });
-    // The place is kept when the window closes (1030:deca), for the next one.
-    connect(w, &ExerciseWindow::closing, this, [this, w] { exercisePos_ = w->pos(); });
+    // The place and size are kept when the window closes (1030:deca), for the next one.
+    connect(w, &ExerciseWindow::closing, this, [this, w] {
+        exercisePlace_ = w->isMaximized() ? w->normalGeometry() : QRect(w->pos(), w->size());
+    });
     placeExercise(w);
     (void)example;
 }

@@ -217,6 +217,11 @@ Rules in [answers.md](answers.md).
 - `PicturePane_Size` 1030:a39a: the picture pane's and hint pictures' first-paint sizing
   (largest mapped x + 50, y + 60).
 - `QuestionWin_Init` 1030:9e5a and `QuestionWin_Size` 1030:afce: Pytanie's size from its text.
+- Sizes (read from the EXE with objdump, not named in Ghidra yet): the exercise window's `WM_SIZE`
+  1030:a808, `WM_GETMINMAXINFO` 1030:281f; Pytanie's `WM_MOVE` 1030:9c7a and `WM_SIZE` 1030:9f79 (DMT
+  DS:1340); the hint pictures' 1030:a0cf and a494 (DS:13b0); Wskazówki's 1030:0206, a57a and
+  `WM_GETMINMAXINFO` 2c89 (DS:1568); Odpowiedź's `WM_MOVE` 1070:0084 (DS:1f34); Obrazki's `WM_SIZE`
+  1030:24ed (DS:12dc); the caption's `WM_LBUTTONDOWN` 10a0:24ed (DS:2c44).
 - `ExerciseWin_ShowQuestion` 1030:0a44: switching questions (copies the answers to the field,
   re-sizes Pytanie, repositions the windows).
 - `TextPage_Paint` 1030:559f → 5a5b–5abb: picture lines without `\inside` appended to +0x93.

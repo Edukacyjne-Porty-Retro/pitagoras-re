@@ -23,25 +23,37 @@
 #include <QScrollBar>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
 // Geometry of the original (docs/ui.md#the-exercise-window), relative to the parent's client area.
-constexpr QSize kClient(631, 569);
-constexpr QRect kWork(0, 37, 631, 532);
+constexpr QSize kClient(631, 569);  // on a screen 768 high
+constexpr QSize kSmallest(542, 216);  // 550 x 250 with the frame [code 1030:281f; obs: work/m7r/f.tree]
+constexpr QSize kFrame(8, 34);        // the frame and caption around the client
+constexpr int kOpeningTop = 115, kOpeningBottom = 50;  // the frame from the screen's edges [code 1030:db56]
+constexpr int kWorkTop = 37;  // the work area fills the client below it [code 1030:a808]
 constexpr int kTestShift = 20;  // a test's work area starts at 57, past the client's bottom [obs: work/m6t/b1.tree]
 // Pytanie is at 14,14, sized to its text: the widest line's right edge + 85 by the last line's
 // bottom + 35 [code 1030:afce; obs: 421 x 105 on 7SYM-01 #4, 410 x 125 on FU-PW-07]. Wskazówki is
-// 447 wide, 12 pixels below Pytanie, its bottom at 537 [obs: the same two exercises].
+// 12 pixels below Pytanie and ends 5 below the work area; it is 0.7 of the window's outer width wide, in
+// an example that width less 30 [code 1030:ddb5-de7d; obs: work/m7r/b.tree].
 constexpr QPoint kQuestion(14, 14);
 constexpr int kQuestionRight = 85, kQuestionBottom = 35;
-constexpr QRect kAnswer(222, 259, 395, 190);
-constexpr int kHintsLeft = 14, kHintsWidth = 447, kHintsGap = 12, kHintsBottom = 537;
+constexpr QSize kAnswerSize(395, 190);
+constexpr int kAnswerTop = 259;       // at any height [obs: work/m7r/a.tree]
+constexpr int kAnswerFromRight = 409;  // its left edge from the client's right [code 1030:de81]
+constexpr int kHintsLeft = 14, kHintsGap = 12, kHintsBelowWork = 5, kSolutionNarrower = 30;
+constexpr double kHintsShare = 0.7;
+constexpr QSize kHintsSmallest(200, 180);  // [code 1030:2c89]
+constexpr QSize kInnerSmallest(112, 27);   // the other inner windows: Windows' least frame [unconfirmed]
+constexpr int kOverhang = 60;  // [code 1030:0206, 1030:a0cf]
 constexpr QPoint kPictures(34, 54);
 constexpr QPoint kHintPictures(24, 24);  // [obs: FU-PW-07]
 const QColor kWorkColor(153, 167, 201);  // [obs]
 // The points box: grey, white bold text that may run past its right edge [obs].
-constexpr QRect kPointsBox(461, 1, 156, 32);
+constexpr QSize kPointsBox(156, 32);
+constexpr int kPointsFromRight = 170, kPointsTop = 1;  // [obs: work/m7r/e.png, f.png]
 
 // Text pages start 10 pixels in (render.md#text-lines); in the question window the first line top
 // is 30, below the caption, as in the picture pane [obs: capitals 36 pixels below the client top].
@@ -55,7 +67,6 @@ constexpr QPoint kHintsPage(5, 55);
 // The page is 50 narrower than the client, the arrows 35 left of its right edge (389 and 404 in
 // Wskazówki's 439, 551 and 566 in the solution window's 601) [obs: work/m6x/b2.tree].
 constexpr int kHintsPageNarrower = 50, kHintsArrowsLeft = 35, kHintsPageLess = 70, kHintsDownLess = 47;
-constexpr int kSolutionWidth = 609;  // the solution window [obs: work/m6x/b2.tree]
 constexpr int kHintsTop = 2;
 constexpr int kLineStep = 20;  // what one click on the page's arrows scrolls [unconfirmed]
 
@@ -163,8 +174,12 @@ protected:
         if (closeButton().contains(e->position().toPoint())) {
             owner_->hide();
             emit owner_->closed();
+        } else if (e->button() == Qt::LeftButton) {
+            owner_->startDrag(e->globalPosition().toPoint(), {});  // [code 10a0:24ed]
         }
     }
+    void mouseMoveEvent(QMouseEvent* e) override { owner_->dragTo(e->globalPosition().toPoint()); }
+    void mouseReleaseEvent(QMouseEvent*) override { owner_->dragging_ = false; }
 
 private:
     QRect closeButton() const { return QRect(width() - 20, 0, 20, height()); }
@@ -197,6 +212,97 @@ void InnerWindow::resizeEvent(QResizeEvent*)
 void InnerWindow::showEvent(QShowEvent*)
 {
     caption_->raise();
+    for (QWidget* w : findChildren<QWidget*>()) w->installEventFilter(this);
+}
+
+bool InnerWindow::eventFilter(QObject* o, QEvent* e)
+{
+    // A click anywhere in the window brings it to the front [obs: work/m7r/h.tree].
+    if (e->type() == QEvent::MouseButtonPress) raise();
+    // The children would show the frame's sizing cursor.
+    if (e->type() == QEvent::Enter && !dragging_) unsetCursor();
+    return QWidget::eventFilter(o, e);
+}
+
+void InnerWindow::setResizable(QSize smallest)
+{
+    smallest_ = smallest;
+    setMouseTracking(true);
+}
+
+Qt::Edges InnerWindow::edgesAt(QPoint at) const
+{
+    Qt::Edges edges;
+    if (smallest_.isEmpty() || clientRect().contains(at)) return edges;
+    constexpr int corner = 16;
+    if (at.x() < frame_ || (at.x() < corner && !clientRect().contains(at))) edges |= Qt::LeftEdge;
+    else if (at.x() >= width() - corner) edges |= Qt::RightEdge;
+    if (at.y() < frame_ || at.y() < corner) edges |= Qt::TopEdge;
+    else if (at.y() >= height() - corner) edges |= Qt::BottomEdge;
+    return edges;
+}
+
+void InnerWindow::startDrag(QPoint global, Qt::Edges edges)
+{
+    dragging_ = true;
+    dragEdges_ = edges;
+    dragFrom_ = global;
+    dragStart_ = geometry();
+}
+
+QPoint InnerWindow::within(QPoint at, QSize size) const
+{
+    const QSize area = parentWidget()->size();
+    const QSize kept = reach_ == Reach::Inside ? size : QSize(kOverhang, kOverhang);
+    return {std::max(0, std::min(at.x(), area.width() - kept.width())),
+            std::max(0, std::min(at.y(), area.height() - kept.height()))};
+}
+
+void InnerWindow::dragTo(QPoint global)
+{
+    if (!dragging_) return;
+    const QPoint by = global - dragFrom_;
+    if (!dragEdges_) {
+        move(within(dragStart_.topLeft() + by, size()));
+        return;
+    }
+    // A dragged left or top edge moves the window, so it stops at the area's edge and where the
+    // window is at its smallest.
+    QRect r = dragStart_;
+    if (dragEdges_ & Qt::LeftEdge)
+        r.setLeft(std::min(std::max(0, r.left() + by.x()), r.right() + 1 - smallest_.width()));
+    if (dragEdges_ & Qt::RightEdge) r.setWidth(std::max(smallest_.width(), r.width() + by.x()));
+    if (dragEdges_ & Qt::TopEdge)
+        r.setTop(std::min(std::max(0, r.top() + by.y()), r.bottom() + 1 - smallest_.height()));
+    if (dragEdges_ & Qt::BottomEdge) r.setHeight(std::max(smallest_.height(), r.height() + by.y()));
+    setGeometry(r);
+}
+
+void InnerWindow::mousePressEvent(QMouseEvent* e)
+{
+    raise();
+    const Qt::Edges edges = edgesAt(e->position().toPoint());
+    if (e->button() == Qt::LeftButton && edges) startDrag(e->globalPosition().toPoint(), edges);
+}
+
+void InnerWindow::mouseMoveEvent(QMouseEvent* e)
+{
+    if (dragging_) {
+        dragTo(e->globalPosition().toPoint());
+        return;
+    }
+    const Qt::Edges edges = edgesAt(e->position().toPoint());
+    const bool h = edges & (Qt::LeftEdge | Qt::RightEdge), v = edges & (Qt::TopEdge | Qt::BottomEdge);
+    if (h && v)
+        setCursor(bool(edges & Qt::LeftEdge) == bool(edges & Qt::TopEdge) ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+    else if (h) setCursor(Qt::SizeHorCursor);
+    else if (v) setCursor(Qt::SizeVerCursor);
+    else unsetCursor();
+}
+
+void InnerWindow::mouseReleaseEvent(QMouseEvent*)
+{
+    dragging_ = false;
 }
 
 void InnerWindow::paintEvent(QPaintEvent*)
@@ -380,7 +486,7 @@ void AnswerEditor::focusOutEvent(QFocusEvent*)
 AnswerWindow::AnswerWindow(const PageFonts& fonts, const ExeResources& res, QWidget* parent)
     : InnerWindow(QString::fromUtf8("Odpowiedź"), 3, parent)
 {
-    resize(kAnswer.size());
+    resize(kAnswerSize);
     editor_ = new AnswerEditor(fonts, res, this);
     editor_->move(clientRect().topLeft());
     editor_->lower();  // under the caption
@@ -452,6 +558,7 @@ void HintsWindow::resizeEvent(QResizeEvent* e)
     hbar_->setGeometry(1, page_->height() - 18, page_->width() - 2, 17);
     up_->move(c.topLeft() + QPoint(c.width() - kHintsArrowsLeft, 55));
     down_->move(c.topLeft() + QPoint(c.width() - kHintsArrowsLeft, c.height() - kHintsDownLess));
+    layoutText();
 }
 
 void HintsWindow::keyPressEvent(QKeyEvent* e)
@@ -485,27 +592,35 @@ void HintsWindow::paintClient(QPainter& p)
 
 void HintsWindow::show(const pit::HintPaging* paging, std::size_t revealed)
 {
-    page_->ops.clear();
     page_->dx = page_->dy = 0;
-    bottom_ = 0;
     hbar_->setValue(0);
-    pictures_.clear();
+    shown_.clear();
     const std::size_t shown = paging && revealed < paging->shown.size() ? paging->shown[revealed] : 0;
     if (paging && shown > 0) {
-        const pit::Lines block(paging->lines.begin(), paging->lines.begin() + static_cast<std::ptrdiff_t>(shown));
+        shown_.assign(paging->lines.begin(), paging->lines.begin() + static_cast<std::ptrdiff_t>(shown));
         // Without `\inside` the help's picture lines go to the hint pictures (render.md#hint-pictures).
-        const bool inside = std::any_of(paging->lines.begin(), paging->lines.end(), [](const std::string& l) {
+        inside_ = std::any_of(paging->lines.begin(), paging->lines.end(), [](const std::string& l) {
             return pit::classify(l).cls == pit::LineClass::Inside;
         });
-        pit::Rgb color;
-        const int width = clientRect().width() - kHintsPageNarrower;
-        int y = layoutBlock(block, kHintsTop, fonts_, page_->ops, color, pit::PictureAdvance::Window, kPageLeft, width,
-                            inside ? nullptr : &pictures_);
-        // The rule where the next page would start (render.md#text-lines, the [NX] row).
-        if (pit::classify(block.back()).cls != pit::LineClass::Page) pageRule(y, page_->ops, width);
-        bottom_ = y;
     }
     button_->setEnabled(paging && revealed < paging->costs.size());
+    layoutText();
+}
+
+void HintsWindow::layoutText()
+{
+    page_->ops.clear();
+    pictures_.clear();
+    bottom_ = 0;
+    if (!shown_.empty()) {
+        pit::Rgb color;
+        const int width = clientRect().width() - kHintsPageNarrower;
+        int y = layoutBlock(shown_, kHintsTop, fonts_, page_->ops, color, pit::PictureAdvance::Window, kPageLeft, width,
+                            inside_ ? nullptr : &pictures_);
+        // The rule where the next page would start (render.md#text-lines, the [NX] row).
+        if (pit::classify(shown_.back()).cls != pit::LineClass::Page) pageRule(y, page_->ops, width);
+        bottom_ = y;
+    }
     page_->update();
 }
 
@@ -541,14 +656,14 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
 {
     ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Zadanie - ") + topic + QStringLiteral("   "));
-    setFixedSize(kClient);
+    setMinimumSize(kSmallest);
+    resize(kClient);
     for (const auto& q : exercise_.questions) {
         paging_.push_back(q.help ? pit::hint_paging(*q.help) : pit::HintPaging{});
         revealed_.push_back(0);
     }
 
     work_ = new QWidget(this);
-    work_->setGeometry(kWork);
     work_->setAutoFillBackground(true);
     QPalette pal = work_->palette();
     pal.setColor(QPalette::Window, kWorkColor);
@@ -566,7 +681,13 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
     question_->move(kQuestion);
     question_->setLeftRule(true);
     answer_ = new AnswerWindow(*fonts_, res, work_);
-    answer_->move(kAnswer.topLeft());
+    // Odpowiedź has a fixed frame; the others' can be dragged [data: styles 54800000, 54840000].
+    question_->setReach(InnerWindow::Reach::Inside);
+    answer_->setReach(InnerWindow::Reach::Inside);
+    hints_->setResizable(kHintsSmallest);
+    for (InnerWindow* w : {static_cast<InnerWindow*>(question_), static_cast<InnerWindow*>(pictures_),
+                           static_cast<InnerWindow*>(hintPictures_)})
+        w->setResizable(kInnerSmallest);
 
     // The toolbar, left to right (docs/ui.md): question, answer, pictures, hints, hint pictures,
     // list, drawing, next, previous, leave, help. The B bitmap is the pressed or open state.
@@ -616,11 +737,52 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
     connect(hints_, &HintsWindow::hintRequested, this, &ExerciseWindow::revealHint);
 
     showQuestion(score_.next_open() < 0 ? 0 : score_.next_open());
+    placeWork();
+    placeInner();
     setActive(1);
     answer_->editor()->setFocus();
 }
 
 ExerciseWindow::~ExerciseWindow() = default;
+
+QSize ExerciseWindow::openingSize(const QRect& screen, const QRect& available)
+{
+    // Not under a panel or a dock at the bottom, which the original did not know.
+    const int bottom = std::min(screen.bottom() + 1 - kOpeningBottom, available.bottom() + 1);
+    return QSize(kClient.width(), bottom - screen.top() - kOpeningTop - kFrame.height()).expandedTo(kSmallest);
+}
+
+void ExerciseWindow::openAt(QSize client)
+{
+    resize(client);
+    placeWork();
+    placeInner();
+}
+
+void ExerciseWindow::placeWork()
+{
+    // In a test it starts 20 lower but is no shorter, so its end is out of sight.
+    work_->setGeometry(0, kWorkTop + (test_ ? kTestShift : 0), width(), height() - kWorkTop);
+}
+
+void ExerciseWindow::placeInner()
+{
+    // Only when the window opens: later sizes leave the inner windows where they are, and a question
+    // change gives Pytanie its text's size and moves nothing [code 1030:a808, 1030:14f5; obs: work/m7r].
+    const int outer = width() + kFrame.width();
+    answer_->move(std::max(0, width() - kAnswerFromRight), kAnswerTop);
+    const int top = question_->geometry().bottom() + 1 + kHintsGap;
+    const QSize hints(example_ ? outer - kSolutionNarrower : static_cast<int>(std::lround(outer * kHintsShare)),
+                      work_->height() + kHintsBelowWork - top);
+    hints_->setGeometry(QRect(QPoint(kHintsLeft, top), hints.expandedTo(kHintsSmallest)));
+}
+
+void ExerciseWindow::resizeEvent(QResizeEvent* e)
+{
+    QWidget::resizeEvent(e);
+    placeWork();
+    update();
+}
 
 void ExerciseWindow::keyPressEvent(QKeyEvent* e)
 {
@@ -638,10 +800,10 @@ void ExerciseWindow::setTest(const QString& section, const QString& student)
     test_ = true;
     student_ = student;
     setWindowTitle(QStringLiteral("Test - ") + section);
-    work_->move(kWork.topLeft() + QPoint(0, kTestShift));
+    placeWork();
     clock_.start();
     auto* tick = new QTimer(this);
-    connect(tick, &QTimer::timeout, this, [this] { update(QRect(0, kWork.top(), width(), kTestShift)); });
+    connect(tick, &QTimer::timeout, this, [this] { update(QRect(0, kWorkTop, width(), kTestShift)); });
     tick->start(1000);
 }
 
@@ -658,6 +820,7 @@ void ExerciseWindow::setExample(const QString& topic)
     // The solution opens on its first page, free (obs: b2.png); Dalej shows the next.
     for (std::size_t q = 0; q < revealed_.size(); ++q) revealed_[q] = std::min<std::size_t>(1, paging_[q].costs.size());
     showQuestion(current_);
+    placeInner();
     hints_->QWidget::show();
     hints_->raise();
     setActive(-1);
@@ -721,8 +884,6 @@ void ExerciseWindow::showQuestion(int q)
     if (text) bottom = layoutBlock(*text, kQuestionTop, *fonts_, ops, color, pit::PictureAdvance::Window, kPageLeft);
     question_->resize(opsRight(ops, *fonts_) + kQuestionRight, bottom + kQuestionBottom);
     question_->setOps(std::move(ops));
-    const int hintsTop = question_->geometry().bottom() + 1 + kHintsGap;
-    hints_->setGeometry(kHintsLeft, hintsTop, example_ ? kSolutionWidth : kHintsWidth, kHintsBottom - hintsTop);
 
     hints_->show(&paging_[static_cast<std::size_t>(q)], revealed_[static_cast<std::size_t>(q)]);
     syncHintPictures(false);
@@ -895,7 +1056,7 @@ void ExerciseWindow::paintEvent(QPaintEvent*)
     QPainter p(this);
     p.fillRect(rect(), ui::kFace);
     p.setPen(ui::kGroove);
-    const int workTop = kWork.top() + (test_ ? kTestShift : 0);
+    const int workTop = kWorkTop + (test_ ? kTestShift : 0);
     p.drawLine(0, workTop - 1, width() - 1, workTop - 1);
     if (test_) {
         // The clock and the question counter, capitals from y 37 [obs: work/m6t/b1.png].
@@ -914,8 +1075,9 @@ void ExerciseWindow::paintEvent(QPaintEvent*)
     // line drawn opaque on the same grey, so the second line's background covers the first one's
     // descenders; the text is cut at the box's edges [obs].
     if (example_) return;  // no points in an example [obs: work/m6x/b2.png]
-    p.fillRect(kPointsBox, QColor(128, 128, 128));
-    p.setClipRect(kPointsBox);
+    const QRect box(QPoint(width() - kPointsFromRight, kPointsTop), kPointsBox);
+    p.fillRect(box, QColor(128, 128, 128));
+    p.setClipRect(box);
     p.setFont(ui::font(17, true));
     p.setPen(Qt::white);
     p.setBackground(QColor(128, 128, 128));
@@ -925,8 +1087,8 @@ void ExerciseWindow::paintEvent(QPaintEvent*)
                              QStringLiteral("Do uzyskania %1 pkt.").arg(score_.obtainable(current_))};
     for (int i = 0; i < 2; ++i) {
         const int baseline = 15 + 17 * i;  // capitals from 3 and 20 [obs]
-        p.fillRect(QRect(kPointsBox.left() + 11, baseline - fm.ascent(), fm.horizontalAdvance(rows[i]), fm.height()),
+        p.fillRect(QRect(box.left() + 11, baseline - fm.ascent(), fm.horizontalAdvance(rows[i]), fm.height()),
                    QColor(128, 128, 128));
-        p.drawText(kPointsBox.left() + 11, baseline, rows[i]);
+        p.drawText(box.left() + 11, baseline, rows[i]);
     }
 }
