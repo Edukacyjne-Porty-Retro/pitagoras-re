@@ -203,6 +203,7 @@ TopicsWindow::TopicsWindow(Session& session, const ExeResources& res, QWidget* p
 void TopicsWindow::reload()
 {
     lists_[0]->setNodes(session_.zadaniaTree());  // the scope's topics [code 1000:0365; obs: work/m6h/z2.png]
+    examples_->setVisible(tab_ != 2 && session_.scope().scope == 1);  // as showTab
     barsLive_ = false;
     lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
 }
@@ -225,8 +226,10 @@ void TopicsWindow::showTab(int tab)
 {
     tab_ = tab;
     for (int t = 0; t < 3; ++t) lists_[t]->setVisible(t == tab);
-    // The Testy tab has no Przykłady [obs: work/m6t/a1.png].
-    examples_->setVisible(tab != 2);
+    // The Testy tab has no Przykłady [obs: work/m6t/a1.png], and neither tab has it in the advanced
+    // scope: Zakres and start-up send 0x9e6 with the scope − 2, which shows the button for scope 1 and
+    // hides it for scope 2 (1000:02ff, 1010:0970, 1000:4cd1) [code; obs: work/m6s/a1.png, a2.png].
+    examples_->setVisible(tab != 2 && session_.scope().scope == 1);
     update();
     lists_[tab]->setFocus();
 }

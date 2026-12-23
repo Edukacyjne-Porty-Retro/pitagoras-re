@@ -137,10 +137,60 @@ Painted details **[obs]**, in client coordinates:
 - Progress panel: a 120 line at y 447 from x 3, then a 158 rectangle 2,448 495 × 66 with a white
   line inside at the top and left and a 120 line at the bottom (y 512) and right (x 495); the titles
   "Rozwiązane" and "Wynik" in red; bars sunken (120 / white) with `0 %` centred.
-- *Przykłady* is `EXAMPLE1` with a 158 border.
+- *Przykłady* is `EXAMPLE1` with a 158 border. It is shown only in the basic scope: at start-up and
+  after Zakres's OK the main window gets message 0x9e6 with the scope − 2 as wParam, and its
+  handler (1000:02ff) shows the button for a non-zero value and hides it for 0, so the advanced
+  scope has no Przykłady on any tab **[code 1000:4cd1, 1010:0970; obs: work/m6s/a1.png, a2.png]**.
+  The Testy tab never has it.
 
 **Pomocnik**, the helper with the animation, is a separate program (`HELP.BIN`, Delphi: class
 `TForm1`, a `TAnimate` inside) at 835,30, 149 × 197. Its rules are in [media.md](media.md#the-pomocnik).
+
+## Menus and the menu checklist
+
+The EXE has two menu resources, `PITMENU` and `PITMENU2` **[data]**. The main window loads
+`PitMenu` (the only menu name among its strings, LoadMenu at 1000:54dd in its constructor
+1000:51d8); nothing names `PITMENU2`, so that menu never appears **[code]**. It looks like the menu
+of another edition ("Pitagoras+" under Pomoc, "Imię użytkownika" under Opcje, "Ogólnie" for Wyniki
+ogólne).
+
+Each `PITMENU` item and what the port does with it (the port's command ids are the same):
+
+| Item | Id | Port | Rules |
+|---|---|---|---|
+| Plik → Zakres | 301 | done | [catalog.md](catalog.md#zakres) |
+| Plik → Wyjście | 302 | done, with the exit summary | [results.md](results.md#windows) |
+| Wyniki → Bieżąca sesja | 303 | done | [results.md](results.md#windows) |
+| Wyniki → Wyniki ogólne | 304 | done | [results.md](results.md#windows) |
+| Wyniki → Postępy w nauce | 311 | done | [results.md](results.md#windows) |
+| Wyniki → Wyniki testów | 912 | done | [tests.md](tests.md) |
+| Wyniki → Drukuj wyniki... | 370 | done, through the platform's print dialog | [results.md](results.md#drukuj-wyniki) |
+| Narzędzia → Notatnik | 305 | the platform's text editor | [tools.md](tools.md) |
+| Narzędzia → Kalkulator | 306 | the platform's calculator | [tools.md](tools.md) |
+| Opcje → Wybór ucznia | 310 | done | [results.md](results.md#students) |
+| Opcje → Standardowe ustawienia okien | 515 | done | [media.md](media.md) |
+| Opcje → Pomocnik | 520 | done (checked item) | [media.md](media.md#the-pomocnik) |
+| Opcje → Dźwięk | 521 | done (checked item) | [media.md](media.md) |
+| Opcje → Tło | 525 | done (checked item) | [this file](#the-first-screen) |
+| Pomoc → Pitagoras | 307 | done, Pit.cnt's contents | [help.md](help.md) |
+| Pomoc → O programie... | 308 | done | [O programie](#o-programie) |
+
+`PITMENU2` adds only Narzędzia → Słownik (401), and it renames three items; all of them are
+**dropped**, since the original never shows that menu:
+
+- 401 is still in the main window's DMT (`Cmd_Glossary` 1000:177f), which sends message 0x422 to
+  the main window. 0x422 opens the glossary window (1000:48a5 → 1028:6142: 630 × 460, centred,
+  caption = `PIT.WRD` record 0x43, a word list at the right, a text page, a picture, OK). 0x422 is
+  also the id of a toolbar button the constructor creates hidden (child style without
+  `WS_VISIBLE`) and never shows: the toolbar's ten buttons are placed from the table at DS:04dd,
+  which leaves it out. So `DICT.DAT` is unreachable in Pitagoras 2000 **[code; obs: the toolbar
+  shows ten buttons, none of them Słownik]**. The port reads `DICT.DAT` (markup and self-test) but
+  has no glossary window.
+- The start-up code (`App_Startup` 1000:60e0) also reads two command-line arguments: a second
+  argument `182021` clears DS:4154, which narrows Tematy to 340 and hides Przykłady for good, and a
+  first argument `120281` sets DS:422f and DS:3a88 = 250 **[code]**. No installed file holds
+  either number besides the EXE **[data]**; what would run the program with them (a demo, a
+  launcher) is **[unconfirmed]**. The port has no such switches.
 
 ## Results windows
 

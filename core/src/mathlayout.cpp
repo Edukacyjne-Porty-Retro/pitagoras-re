@@ -381,7 +381,7 @@ MathBox Layout::box(std::string s, Fonts f, int x0, int y, std::vector<DrawOp>* 
             const int top = y - bg.up, foot = y + bg.height - bg.up;
             line(ops, {x - 12, foot - 8, x - 8, foot - 8, x - 5, foot - 1, x - 2, top,
                        x + bg.width + 2, top, x + bg.width + 2, top + 4});
-            if (index != "2") text(ops, f.small, x - 20, foot - 20, index);
+            if (index != "2") text(ops, f.small, x - 12, foot - 20, index);  // where the tick starts (Math_Box 1078:0fb8) [obs: work/m6s/root.png]
             box(g, f, x, y, ops);
             if (height < bg.height + 2) {
                 height = bg.height + 2;

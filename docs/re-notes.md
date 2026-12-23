@@ -290,7 +290,7 @@ Rules in [textbook.md](textbook.md).
   0x629 with wParam 100 to the main window). The text page's VMT DS:1518, DMT DS:14d4: 0x115 →
   `TextPage_VScroll` 1030:3c0a (real arithmetic; +0x50 the top record, +0xa8 the record count).
 - Main window DMT DS:00c0 (64 entries): 0x629 → `Main_OpenChooser` 1000:3b05 (the chooser with
-  examples), command 401 → `Cmd_Glossary` 1000:177f. `Main_OpenExercise` 1000:3740 opens the
+  examples), command 401 → `Cmd_Glossary` 1000:177f (sends 0x422; 0x422 → 1000:48a5, the glossary window 1028:6142; unreachable, [ui.md](ui.md#menus-and-the-menu-checklist)); 0x9e6 → 1000:02ff (shows or hides Tematy's Przykłady, +0x6e). `App_Startup` 1000:60e0 compares ParamStr(2) with `182021` (clears DS:4154) and ParamStr(1) with `120281` (DS:422f, DS:3a88). `Main_OpenExercise` 1000:3740 opens the
   chosen file, in example mode for wParam 100.
 
 ## Tests [Ghidra 1000, 1030, 1060, 1090]

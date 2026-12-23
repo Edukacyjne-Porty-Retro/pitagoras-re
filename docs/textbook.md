@@ -7,8 +7,9 @@ code is `app/textbookwindow.cpp`, `app/mainwindow.cpp` (`openTextbook`) and the 
 `app/exercisewindow.cpp`. Evidence labels follow [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md). The
 checks against the original used `PIT-P.BNK` under the container's Wine **[obs: work/m6x]**.
 
-The glossary (Słownik, `DICT.DAT`) is an item of `PITMENU2` only (command 401, `Cmd_Glossary`
-1000:177f, which passes 0x422 on); it moves to slice 7 with that menu.
+The glossary (Słownik, `DICT.DAT`) is an item of `PITMENU2` only, a menu the original never loads,
+and its toolbar button is never shown, so the glossary cannot be opened
+([ui.md](ui.md#menus-and-the-menu-checklist)).
 
 ## Opening a topic
 
@@ -77,7 +78,8 @@ since fixed ([render.md](render.md)).
 ## Examples
 
 - The Przykłady button of Tematy lists the selected topic's examples in both the Zadania and the
-  Podręcznik tab **[obs: work/m6x/b1, d1]**; the chooser is titled "Lista przykładów" and lists the
+  Podręcznik tab **[obs: work/m6x/b1, d1]**, in the basic scope only
+  ([ui.md](ui.md#after-choosing-a-student)); the chooser is titled "Lista przykładów" and lists the
   `\ex` files ([catalog.md](catalog.md#the-chooser)).
 - The textbook's Przykłady (`HelpWin_ExamplesClicked` 1030:5c45) takes the link code (`tas`), looks
   up its topic ids in `TREE_ID.DAT` as a file's tree code is ([results.md](results.md),
