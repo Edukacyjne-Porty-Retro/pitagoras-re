@@ -9,7 +9,9 @@
 #include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QEnterEvent>
+#include <QApplication>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QPointer>
 
@@ -257,3 +259,65 @@ void BitmapButton::paintEvent(QPaintEvent*)
 }
 
 } // namespace ui
+
+namespace ui {
+
+namespace {
+
+class OriginalKeys : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* e) override
+    {
+        if (e->type() != QEvent::KeyPress && e->type() != QEvent::ShortcutOverride) return false;
+        auto* w = qobject_cast<QWidget*>(obj);
+        if (!w || !w->window()->property("pitOriginalKeys").toBool()) return false;
+        const int key = static_cast<QKeyEvent*>(e)->key();
+        bool eat = key == Qt::Key_Escape || key == Qt::Key_Tab || key == Qt::Key_Backtab;
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            eat = true;
+            for (QWidget* p = w; p; p = p->isWindow() ? nullptr : p->parentWidget())
+                if (p->property("pitTakesReturn").toBool()) eat = false;
+        }
+        return eat && e->type() == QEvent::KeyPress;
+    }
+};
+
+}  // namespace
+
+void useOriginalKeys(QWidget* window) { window->setProperty("pitOriginalKeys", true); }
+
+void takesReturn(QWidget* widget) { widget->setProperty("pitTakesReturn", true); }
+
+void onReturn(QWidget* widget, std::function<void()> action)
+{
+    struct Filter : QObject {
+        std::function<void()> action;
+        bool eventFilter(QObject*, QEvent* e) override
+        {
+            if (e->type() != QEvent::KeyPress) return false;
+            const int key = static_cast<QKeyEvent*>(e)->key();
+            if (key != Qt::Key_Return && key != Qt::Key_Enter) return false;
+            action();
+            return true;
+        }
+    };
+    auto* f = new Filter;
+    f->setParent(widget);
+    f->action = std::move(action);
+    widget->installEventFilter(f);
+    takesReturn(widget);
+}
+
+void installOriginalKeys()
+{
+    static OriginalKeys* filter = nullptr;
+    if (!filter) {
+        filter = new OriginalKeys(qApp);
+        qApp->installEventFilter(filter);
+    }
+}
+
+}  // namespace ui

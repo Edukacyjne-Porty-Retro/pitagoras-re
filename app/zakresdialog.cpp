@@ -35,6 +35,7 @@ void textAt(QPainter& p, int x, int capTop, const QString& s)
 ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWidget* parent)
     : QDialog(parent), res_(res), scope_(scope)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Zakres"));
     setFixedSize(kWidth, kHeight);
     setFont(ui::font(13));

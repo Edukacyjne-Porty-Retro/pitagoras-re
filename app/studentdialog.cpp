@@ -39,6 +39,7 @@ QString defaultName(const QString& folder)
 StudentDialog::StudentDialog(const QString& folder, StudentStore& store, QWidget* parent)
     : QDialog(parent), store_(store)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Wybór ucznia"));
     setFixedSize(kWidth, kHeight);
     setAutoFillBackground(true);

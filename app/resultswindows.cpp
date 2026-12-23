@@ -77,6 +77,7 @@ QString str(const pit::Line& l)
 SummaryDialog::SummaryDialog(Session& session, StudentStore& store, QWidget* parent)
     : QDialog(parent), session_(session)
 {
+    ui::useOriginalKeys(this);
     // W_RESULT and the student's name; client 361 × 353 (work/m6w/e1.tree).
     setWindowTitle(session.word("W_RESULT") + store.name());
     setFixedSize(361, 353);
@@ -122,6 +123,7 @@ void SummaryDialog::paintEvent(QPaintEvent*)
 OverallDialog::OverallDialog(Session& session, StudentStore& store, QWidget* parent)
     : QDialog(parent), session_(session)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Wyniki ogólne"));
     setFixedSize(604, 313);  // window 610 × 345 (work/m6w/w1.tree)
     setFace(this);
@@ -171,6 +173,7 @@ void OverallDialog::paintEvent(QPaintEvent*)
 
 ChartDialog::ChartDialog(int width, int height, QWidget* parent) : QDialog(parent), width_(width), height_(height)
 {
+    ui::useOriginalKeys(this);
     setFace(this);
 }
 
@@ -343,6 +346,7 @@ void ProgressDialog::paintEvent(QPaintEvent*)
 TestResultDialog::TestResultDialog(const QString& student, int percent, const QString& duration, QWidget* parent)
     : QDialog(parent), student_(student), duration_(duration), percent_(percent)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Wyniki testu"));
     setFixedSize(247, 248);  // window 253 × 280 (work/m6t/e1.tree)
     setFace(this);
@@ -371,6 +375,7 @@ void TestResultDialog::paintEvent(QPaintEvent*)
 
 TestsDialog::TestsDialog(const std::vector<pit::TestRow>& rows, QWidget* parent) : QDialog(parent)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QString::fromUtf8("Wyniki testów"));
     for (const auto& r : rows) {
         if (r.number != 0) continue;

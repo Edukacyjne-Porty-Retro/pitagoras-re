@@ -161,7 +161,8 @@ offscreen platform a screen of that size with a JSON file
 QT_QPA_PLATFORM="offscreen:configfile=$PWD/work/screen.json" build/app/pitagoras --data "Pitagoras 2000" --screen textbook --topic 'Obliczenia liczbowe' --pages 2 --png work/textbook.png
 ```
 
-Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.), or with
+Press keys with `--key KEY` (repeatable; in the first modal window, which reports whether it closed, or
+in the main window; `docs/ui.md#keyboard`). Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.), or with
 `--screen exercise` click toolbar buttons with `--tool N` (1-based from the left; 6 Notes, 7 the
 picture editor); message
 boxes close by themselves and print their title and text. Stand-in programs on the PATH show what is

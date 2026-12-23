@@ -31,6 +31,7 @@ QImage archiveImage(const QString& dataFolder, const QString& archive, const QSt
 
 AboutDialog::AboutDialog(const QString& dataFolder, QWidget* parent) : QDialog(parent)
 {
+    ui::useOriginalKeys(this);
     // The window is centred for 404 × 460, then sized to the picture plus the frame, so the client
     // area is the picture (365 × 400) [code 1028:05c2-06fc; obs: work/m6h/o1.png, where Wine's
     // taller caption cuts 8 pixels off the bottom].

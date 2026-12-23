@@ -24,6 +24,7 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QLabel>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -113,6 +114,9 @@ protected:
 
 Background::Background(const QString& folder, const QString& pick, QWidget* parent) : QWidget(parent)
 {
+    // The work area is the main window's own client area: a click there gives the main window the
+    // keyboard, and with it the function keys (docs/ui.md#keyboard).
+    setFocusPolicy(Qt::ClickFocus);
     // Every *.btm in the data folder, one of them at random (1050:0090).
     const QStringList files = QDir(folder).entryList({QStringLiteral("*.btm")}, QDir::Files, QDir::Name | QDir::IgnoreCase);
     QString file = pick;
@@ -142,6 +146,7 @@ void Background::paintEvent(QPaintEvent*)
 MainWindow::MainWindow(Session& session, const ExeResources& res, const QString& background)
     : session_(session), res_(res), store_(std::make_unique<StudentStore>(session))
 {
+    ui::useOriginalKeys(this);
     const QString& folder = session.folder();
     setWindowTitle(QStringLiteral("Pitagoras"));
     auto* client = new Client(this);
@@ -290,6 +295,24 @@ void MainWindow::command(int id)
         openAbout();
     else if (id == kCmdPrint)
         printResults(this, resultsPage());  // hload.bin pit.hlp hlpindex: Help Topics [code 1000:2cf6, 2dcd] (docs/help.md)
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* e)
+{
+    // The main window's function keys (1000:493c), each the same code as its menu command: F1 asks
+    // for the empty help topic, so nothing opens; F8 clicks the sound toggle (DS:4144)
+    // [code; obs: work/m7k] (docs/ui.md#keyboard).
+    switch (e->key()) {
+    case Qt::Key_F2: command(kCmdOverall); break;
+    case Qt::Key_F3: command(kCmdSession); break;
+    case Qt::Key_F4: command(kCmdProgress); break;
+    case Qt::Key_F5: command(kCmdNotes); break;
+    case Qt::Key_F6: command(kCmdZakres); break;
+    case Qt::Key_F7: command(kCmdStudent); break;
+    case Qt::Key_F8: command(kCmdSound); break;
+    case Qt::Key_F9: command(kCmdAbout); break;
+    default: QMainWindow::keyPressEvent(e); return;
+    }
 }
 
 void MainWindow::openAbout()

@@ -4,6 +4,8 @@
 // (docs/ui.md#window-anatomy). They are what Wine draws for the original; slice 6 (the BWCC look)
 // may replace some of them.
 
+#include <functional>
+
 #include <QAbstractButton>
 #include <QPushButton>
 #include <QColor>
@@ -87,6 +89,17 @@ private:
 
 // Shows a tip as the original's: a yellow box with a 1-pixel 158 border, black Arial text, at the
 // pointer + (7, 7); hideTip() removes it.
+// Keyboard of the original's windows (docs/ui.md#keyboard): they are plain windows, not dialogs, so
+// Escape and Tab do nothing and Return only reaches the few widgets that handle it. `useOriginalKeys`
+// marks a top-level window; `takesReturn` marks a widget that receives Return (it then propagates as
+// usual, e.g. from the chooser's list to its OK button). `installOriginalKeys` installs the filter
+// on the application once.
+void useOriginalKeys(QWidget* window);
+void takesReturn(QWidget* widget);
+// Return on `widget` runs `action` (and goes no further).
+void onReturn(QWidget* widget, std::function<void()> action);
+void installOriginalKeys();
+
 void showTip(const QString& text, const QPoint& globalPointer);
 void hideTip();
 QWidget* tipWidget();  // the tip window, or null (screen tests)

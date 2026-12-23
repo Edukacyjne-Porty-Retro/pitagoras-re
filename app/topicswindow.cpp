@@ -36,6 +36,7 @@ TopicList::TopicList(const ExeResources& res, QWidget* parent)
     setFrameShape(QFrame::NoFrame);
     setFont(ui::font(13));
     setFocusPolicy(Qt::StrongFocus);
+    ui::takesReturn(this);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     verticalScrollBar()->setSingleStep(1);
@@ -153,7 +154,11 @@ void TopicList::keyPressEvent(QKeyEvent* e)
     case Qt::Key_End: setCurrent(static_cast<int>(nodes_.size()) - 1); break;
     case Qt::Key_Return:
     case Qt::Key_Enter: emit activated(current_); break;
-    default: QAbstractScrollArea::keyPressEvent(e);
+    default:
+        // F2-F10 go to the Tematy window, which drops them (1060:3b0a): the main window's function
+        // keys work only when it has the focus itself [code; obs: work/m7k/m-2.png].
+        if (e->key() >= Qt::Key_F2 && e->key() <= Qt::Key_F10) return;
+        QAbstractScrollArea::keyPressEvent(e);
     }
 }
 

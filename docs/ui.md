@@ -92,6 +92,64 @@ places **[unconfirmed]**.
 
 The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control.
 
+## Keyboard
+
+The original has no accelerator table **[data: no RT_ACCELERATOR resource]** and its windows are
+plain OWL windows built in code, not dialogs, so Windows' dialog keys do not apply: in every window
+of the program Escape closes nothing, Tab does not move the focus and Return does not press a
+button **[obs: work/m7k/k2-*.png, the student dialog with the caret in its field; the chooser and
+the results windows in [re-notes.md](re-notes.md#wine-driving-the-original-to-a-page) and
+[results.md](results.md)]**. Each window class has its own `WM_KEYDOWN` handler in its message table
+(found by scanning the data segment for OWL DMTs; [re-notes.md](re-notes.md)):
+
+| Window | Keys **[code]** |
+|---|---|
+| every window, by default (`Window_KeyDown` 10a8:012b) | F1-F10 go to the parent window, other keys to the default handling |
+| main window (`Main_KeyDown` 1000:493c) | F1 the empty help topic (nothing opens); F2 Wyniki ogólne, F3 Bieżąca sesja, F4 Postępy w nauce, F5 Notatnik, F6 Zakres, F7 Wybór ucznia, F8 clicks the sound toggle, F9 O programie; each runs the same code as its menu command **[obs: work/m7k/h-F2…F8.png, g-bg.png]** |
+| Tematy's lists (`TematyList_KeyDown` 1060:3b0a) | F1 the tab's topic; F2-F10 to the Tematy window, which drops them, so the function keys work only when the main window itself has the focus (a click on the background) **[obs: m-2.png]**; Return opens the item (a double-click); other keys are the list's own |
+| the chooser's list (`ChooserList_KeyDown` 1020:0099) | Return is OK (message 0x52c to the chooser) |
+| the answer field (1070:47e8) | arrows, Delete, Return (check), F1: [answers.md](answers.md#keys) |
+| the textbook (`HelpWindow_KeyDown` 1030:29e5) | Up, Down, Page Up, Page Down, F1: [textbook.md](textbook.md) |
+| Zakres, Wybór ucznia, the chooser, O programie, the exercise window, the results and test windows | F1 only (their help topics, [help.md](help.md)) |
+
+Two more handlers belong to windows nothing in Pitagoras 2000 opens: a "Source Language" list
+(`LanguageDialog_Init` 1028:71e7, command 105, not in `PITMENU`; Up and Down wrap, Home, End, Space
+ticks, Return confirms) and a text window with a Wyjście button whose arrows and Page keys scroll
+(`TextWindow_Init` 1028:4738, message 0x423, which nothing sends) **[code]**. The menus' `&` letters
+work as in any Windows menu (Alt and the letter).
+
+The port: `ui::installOriginalKeys` (app/widgets.cpp) filters the keys of every window marked with
+`ui::useOriginalKeys` (the program's own windows; message boxes, the platform's dialogs and the
+help window keep their keys): Escape and Tab are dropped, and Return reaches only the widgets
+marked with `ui::takesReturn` (the answer field, Tematy's list) or `ui::onReturn` (the chooser's
+list, which accepts). The main window takes F2-F9 (`MainWindow::keyPressEvent`), its background
+takes the focus on a click, and Tematy's list swallows F2-F10. `--key KEY` with `--screen` presses
+keys in the first modal window that opens (printing whether it closed) or in the main window;
+checked: F2-F8 open the same windows as the original, Escape, Return and Tab leave Sesja, Wyniki
+ogólne, Postępy, Wybór ucznia, Zakres and Wyniki testów open (and close them with the filter
+off), the chooser stays open on Escape and accepts on Return, Return in the answer field checks.
+
+## HiDPI
+
+The original is a Win16 program that draws in screen pixels; on a scaled Windows display the
+system stretches it. The port draws in Qt's logical pixels, which are the original's pixels, and
+lets Qt scale them, with the screen's scale factor rounded **down** to a whole number
+(`Qt::HighDpiScaleFactorRoundingPolicy::RoundPreferFloor`, set in app/main.cpp): 1.25 and 1.5 give
+1, 1.75 to 2.9 give 2, 3 gives 3. So every pixel of a bitmap, a frame line or the System font
+becomes a whole square of screen pixels with no blur or uneven columns, and the fixed-size
+windows (the exercise window is 631 × 569) still fit the screen, which rounding up would break on
+a 1920 × 1080 display at 150 %. The price is a smaller window there than other programs have; the
+environment variable `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough` (or `Round`) asks Qt for the
+exact (or nearest) factor instead. Outline fonts are drawn at the scaled size, still without
+antialiasing on the pages (as the original).
+
+Checked on the offscreen platform (logical DPI 120, 144, 168, 192 on a 96 base, and
+`QT_SCALE_FACTOR` 1.5 and 2): the exercise window comes out 631 × 569 at 1.25 and 1.5 and
+1262 × 1138 at 1.75 and 2; at 2 the main window, the Tematy tree, the exercise window, Wyniki
+ogólne and the chooser are the 1× pictures with each pixel doubled and sharp text, while the
+pass-through 1.5 shows bitmaps with uneven doubled columns. Not checked on a real scaled display
+of Windows, macOS or Linux.
+
 ## The data folder
 
 A port addition: the port ships none of the original's files, so it needs the user's installed

@@ -62,6 +62,7 @@ TextbookWindow::TextbookWindow(const QString& dataFolder, const ExeResources& re
       label_(label),
       lines_(std::move(lines))
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QString::fromUtf8("Podręcznik"));
     setAutoFillBackground(true);
     QPalette pal = palette();

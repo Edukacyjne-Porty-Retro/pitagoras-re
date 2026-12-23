@@ -324,6 +324,30 @@ Rules in [media.md](media.md).
   FormClose 0x42cad8, the animation names at 0x42d8ac (21-byte entries), the last remark at
   0x42e768, the counter at form +0x1e8.
 
+## Keyboard [Ghidra 1000, 1010, 1020, 1028, 1060, 10a0, 10a8]
+
+- Message tables: a BP7 DMT is a word parent, cache index, cache entry, count, then `count` message
+  numbers and `count` far pointers; the pointers are relocations (to movable entries, so through
+  the entry table). Scanning the data segment for runs whose pointer slots are all relocations
+  finds them (some matches start inside another table's index list, e.g. DS:0b04 inside DS:0aec:
+  drop those). A VMT names its DMT at +4 (size at +0, −size at +2); constructors push the VMT
+  offset (`MOV AX, vmt; PUSH AX`), which `search_bytes` finds. Rules: [ui.md](ui.md#keyboard).
+- `WM_KEYDOWN` handlers: `Window_KeyDown` 10a8:012b (base DMT DS:2dae, F1-F10 to the parent),
+  `Main_KeyDown` 1000:493c (F2-F6 call the main window's own messages 0x420 Wyniki ogólne
+  `Main_OverallResults` 1000:2488, 0x421 `Main_SessionResults` 1000:24fa, 0x427 `Cmd_Progress`
+  1000:21e7, 0x424 Notes 1000:2e9d, 0x672 `Main_OpenZakres` 1000:1657; F7 builds the student
+  dialog VMT DS:10de as `Cmd_ChooseStudent` 1000:2f83; F8 sends `WM_LBUTTONDOWN` at (3, 0) to the
+  sound toggle DS:4144; F9 `About_Init`), `TematyList_KeyDown` 1060:3b0a (VMT DS:1d5e, three
+  instances in `Tematy_Init`), `ChooserList_KeyDown` 1020:0099, `Chooser_KeyDown` 1020:0167,
+  `Zakres_KeyDown` 1010:0090, `StudentDialog_KeyDown` 1028:030b, `Control_ForwardFKeys` 1050:04bf;
+  F1-only handlers at 1018:0ec4, 1018:0ef6, 1028:01da, 1028:033d, 1028:586a (glossary), 1028:6663,
+  1028:6ee4, 1090:0f8a, 1090:0fc2, 1090:0ff9, 1090:1033, 1090:223b.
+- Unreachable: `Cmd_LanguageDialog` 1000:36aa (command 105) → `LanguageDialog_Init` 1028:71e7
+  (caption PIT.WRD record 25 "Source Language", a `CheckList_KeyDown` 10a0:2c9f list of every
+  third record of DS:3cde, OK); `Main_OpenTextWindow` 1000:48f0 (message 0x423, no sender found)
+  → VMT DS:1056, `TextWindow_Init` 1028:4738 (630 × 385, a text pane VMT DS:0f40 scrolled by
+  `TextPane_KeyDown` 1028:3edc, Wyjście).
+
 ## Wine: crash after choosing a student is a Wine bug **[obs]**
 
 Under Wine 10.0 and 8.0 alike, confirming the student dialog (preset `Uczeń` or a new name)

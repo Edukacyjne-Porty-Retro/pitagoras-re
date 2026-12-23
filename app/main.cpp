@@ -50,6 +50,8 @@
 #include <QScrollArea>
 #include <QString>
 #include <QMessageBox>
+#include <QKeySequence>
+#include <QPointer>
 #include <QTimer>
 
 #include <algorithm>
@@ -191,7 +193,14 @@ QImage renderExercise(const QString& data, const std::string& archive, const std
 
 int main(int argc, char** argv)
 {
+    // HiDPI (docs/ui.md#hidpi): the original's windows are pixel art, so the screen's scale factor is
+    // rounded down to a whole number (1.25 and 1.5 give 1, 1.75 to 2.9 give 2): every pixel becomes
+    // a square of whole pixels, and the fixed-size windows still fit the screen. The environment
+    // variable QT_SCALE_FACTOR_ROUNDING_POLICY (e.g. PassThrough) chooses otherwise.
+    if (qEnvironmentVariableIsEmpty("QT_SCALE_FACTOR_ROUNDING_POLICY"))
+        QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::RoundPreferFloor);
     QApplication app(argc, argv);
+    ui::installOriginalKeys();  // Escape, Tab and Return as in the original's windows (docs/ui.md#keyboard)
     QApplication::setApplicationName(QStringLiteral("Pitagoras"));
     QApplication::setApplicationVersion(QString::fromUtf8(pit::port_version().data(),
                                                           static_cast<qsizetype>(pit::port_version().size())));
@@ -261,6 +270,11 @@ int main(int argc, char** argv)
                                      QStringLiteral("position"));
     const QCommandLineOption tipOpt(QStringLiteral("tip"), QStringLiteral("Draw a button's tip with this text; with --png."),
                                     QStringLiteral("text"));
+    const QCommandLineOption keyOpt(QStringLiteral("key"),
+                                    QStringLiteral("With --screen: press KEY (Escape, Return, Tab, F9, ...) in the first modal "
+                                                   "window that opens, or else in the main window; repeatable."),
+                                    QStringLiteral("KEY"));
+    cli.addOptions({keyOpt});
     cli.addOptions({dataOpt, showOpt, pngOpt, paneOpt, opsOpt, hintOpt, questionOpt, screenOpt, backgroundOpt, topicOpt, dateOpt,
                     typeOpt, itemOpt, revealsOpt, tipOpt, studentOpt, percentOpt, secondsOpt, pagesOpt, linesOpt, commandOpt, toolOpt});
     cli.process(app);
@@ -311,17 +325,44 @@ int main(int argc, char** argv)
                 bool exerciseAlive = true;
                 // Message boxes opened by typed answers close at once, as if OK was pressed.
                 QTimer closer;
-                QObject::connect(&closer, &QTimer::timeout, [] {
+                // --key: pressed once in the first modal window, which reports whether it closed.
+                const QStringList pressKeys = cli.values(keyOpt);
+                bool keysPressed = pressKeys.isEmpty();
+                auto press = [&pressKeys](QWidget* target) {
+                    for (const QString& k : pressKeys) {
+                        const QKeySequence seq = QKeySequence::fromString(k);
+                        if (seq.isEmpty()) continue;
+                        QWidget* to = target->focusWidget() ? target->focusWidget() : target;
+                        QKeyEvent ev(QEvent::KeyPress, seq[0].key(), seq[0].keyboardModifiers());
+                        QApplication::sendEvent(to, &ev);
+                    }
+                };
+                QObject::connect(&closer, &QTimer::timeout, [&] {
+                    if (!keysPressed)
+                        if (QWidget* m = QApplication::activeModalWidget()) {
+                            keysPressed = true;
+                            const QString title = m->windowTitle();
+                            QPointer<QWidget> alive(m);
+                            press(m);
+                            std::fprintf(stderr, "keys: %s: %s\n", qPrintable(title),
+                                         alive && alive->isVisible() ? "still open" : "closed");
+                        }
                     if (QWidget* m = QApplication::activeModalWidget()) {
                         // A message box's title and text go to stderr, for checking.
                         if (auto* box = qobject_cast<QMessageBox*>(m))
                             std::fprintf(stderr, "message: %s: %s\n", qPrintable(box->windowTitle()), qPrintable(box->text()));
+                        else if (!pressKeys.isEmpty())
+                            std::fprintf(stderr, "window: %s\n", qPrintable(m->windowTitle()));
                         if (auto* d = qobject_cast<QDialog*>(m)) d->accept();
                     }
                 });
                 closer.start(10);
                 // --command: menu commands (by id; -306 is the toolbar's Kalkulat.), run in order.
                 for (const QString& c : cli.values(commandOpt)) main.command(c.toInt());
+                if (!keysPressed && name == QLatin1String("main")) {
+                    keysPressed = true;
+                    press(&main);
+                }
                 // --type steps: text typed into the answer field, or :left :right :up :down :bs :del
                 // :frac :root :pow :clear :ret, or :click:X,Y in the field.
                 auto typeSteps = [&](ExerciseWindow* target) {
@@ -485,6 +526,15 @@ int main(int argc, char** argv)
                     if (cli.isSet(questionOpt)) chooser->setPreviewIndex(index);
                     if (cli.isSet(itemOpt)) chooser->selectRow(cli.value(itemOpt).toInt() - 1);
                     w = chooser.get();
+                    if (name == QStringLiteral("chooser") && !keysPressed) {
+                        keysPressed = true;
+                        chooser->show();
+                        chooser->activateWindow();
+                        press(chooser.get());
+                        std::fprintf(stderr, "keys: %s: %s\n", qPrintable(chooser->windowTitle()),
+                                     chooser->isVisible() ? "still open"
+                                     : chooser->result() == QDialog::Accepted ? "accepted" : "rejected");
+                    }
                     if (name == QStringLiteral("exercise")) {
                         // The chooser's first file, its exercise --question (1-based) or a random one.
                         if (!chooser->chosen()) {

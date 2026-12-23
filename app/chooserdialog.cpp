@@ -58,6 +58,7 @@ ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::
                              QWidget* parent)
     : QDialog(parent), session_(session), topic_(topic), examples_(examples)
 {
+    ui::useOriginalKeys(this);
     // "Lista przykładów" for examples [obs: work/m6x/b1.tree].
     setWindowTitle(examples ? QString::fromUtf8("Lista przykładów") : QString::fromUtf8("Lista zadań"));
     setFixedSize(kWidth, kHeight);
@@ -83,6 +84,8 @@ ChooserDialog::ChooserDialog(Session& session, const QString& topic, const pit::
         if (announced_) remarkFor(row);
     });
     connect(list_, &QListWidget::itemDoubleClicked, this, &QDialog::accept);
+    // Return in the list sends the window 0x52c, OK (1020:0099) [obs: docs/re-notes.md].
+    ui::onReturn(list_, [this] { accept(); });
 
     struct B {
         const char* text;

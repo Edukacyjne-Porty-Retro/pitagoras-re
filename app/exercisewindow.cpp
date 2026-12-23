@@ -248,6 +248,7 @@ AnswerEditor::AnswerEditor(const PageFonts& fonts, const ExeResources& res, QWid
     : QWidget(parent), fonts_(fonts), res_(res), field_(fonts, 389, 184)
 {
     setFocusPolicy(Qt::StrongFocus);
+    ui::takesReturn(this);  // Return checks the answer (1070:47e8)
     resize(389, 184);
     // The keys: 22 × 22 at y 25 (docs/ui.md); the symbol keys send characters (1070:034a-046a).
     // Their tips [code 1070:3a4d; the symbol keys' from the string[18] table DS:20be].
@@ -522,6 +523,7 @@ ExerciseWindow::ExerciseWindow(const QString& dataFolder, const ExeResources& re
       exercise_(std::move(exercise)),
       score_(exercise_)
 {
+    ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Zadanie - ") + topic + QStringLiteral("   "));
     setFixedSize(kClient);
     for (const auto& q : exercise_.questions) {
