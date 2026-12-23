@@ -22,7 +22,7 @@ Read first:
 - [docs/tools.md](docs/tools.md): Notatnik, Kalkulator and the picture editor (the platform's programs).
 - [docs/media.md](docs/media.md): the Pomocnik (HELP.BIN), sounds, Dźwięk, Standardowe ustawienia okien.
 - [docs/help.md](docs/help.md): how the original opens PIT.HLP (HLOAD.BIN, topics per window) and the WinHelp format.
-- [docs/packaging.md](docs/packaging.md): install rules, the Windows zip and the Linux AppImage (CI jobs).
+- [docs/packaging.md](docs/packaging.md): install rules, the Windows zip, macOS disk image and Linux AppImage, the release workflow.
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -227,8 +227,8 @@ defaults to `Pitagoras 2000` in the current folder):
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000"
 ```
 
-Install the port into a scratch tree, or pack it into a zip (`docs/packaging.md`; on Windows add
-`-C Release`):
+Install the port into a scratch tree, or pack it into a zip or (on macOS) a disk image
+(`docs/packaging.md`; on Windows add `-C Release`):
 
 ```bash
 DESTDIR=work/inst cmake --install build --prefix /usr

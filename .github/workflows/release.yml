@@ -1,0 +1,136 @@
+# Packages for Windows, Linux and macOS, published as a GitHub release (docs/packaging.md).
+# A push to the default branch replaces the pre-release "continuous"; a tag vX.Y.Z makes a release of
+# that name. The packages hold the port only: users point it at their own installed copy of the
+# original on first run.
+name: release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+# One release run per ref at a time; a newer push to the branch supersedes an older run.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  QT_VERSION: '6.8.*'
+  # continuous for branch pushes, X.Y.Z for a tag vX.Y.Z; used in the package names.
+  PIT_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'continuous' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtmultimedia'
+          cache: true
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIT_BUILD_TESTS=OFF
+      - run: cmake --build build --config Release --parallel
+      - name: Zip
+        shell: bash
+        run: |
+          name="pitagoras-${PIT_VERSION#v}-windows-x64"
+          cpack --config build/CPackConfig.cmake -C Release -B build/package -D CPACK_PACKAGE_FILE_NAME="$name"
+          mkdir dist && mv "build/package/$name.zip" dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitagoras-windows
+          path: dist/*
+
+  linux:
+    # The oldest supported runner, so that the AppImage runs on older distributions too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtmultimedia'
+          cache: true
+      - name: System libraries for the xcb platform plugin
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libgl1-mesa-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIT_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/usr
+      - run: cmake --build build --parallel
+      - run: DESTDIR=$PWD/AppDir cmake --install build
+      - name: AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
+          EXTRA_QT_MODULES: 'multimedia'
+        run: |
+          name="pitagoras-${PIT_VERSION#v}-linux-x86_64.AppImage"
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-*.AppImage
+          LDAI_OUTPUT="$name" OUTPUT="$name" ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+          mkdir dist && mv "$name" dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitagoras-linux
+          path: dist/*
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtmultimedia'
+          cache: true
+      # One universal bundle for Apple silicon and Intel (Qt's macOS libraries are universal).
+      - run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIT_BUILD_TESTS=OFF
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+      - run: cmake --build build --parallel
+      - name: Disk image
+        run: |
+          name="pitagoras-${PIT_VERSION#v}-macos"
+          # macdeployqt and an ad-hoc signature run in the install step (app/CMakeLists.txt); no
+          # Apple developer account, so the bundle is not notarised (README).
+          cpack --config build/CPackConfig.cmake -B build/package -D CPACK_PACKAGE_FILE_NAME="$name"
+          codesign --verify --deep --verbose=2 "build/package/_CPack_Packages/Darwin/DragNDrop/$name/pitagoras.app" || true
+          mkdir dist && mv "build/package/$name.dmg" dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitagoras-macos
+          path: dist/*
+
+  publish:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - name: Tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Pitagoras $GITHUB_REF_NAME" --generate-notes --verify-tag
+      - name: Continuous pre-release
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          # Move the tag to this commit and replace the release with this run's packages.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/continuous" -f sha="$GITHUB_SHA" -F force=true \
+            || gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/continuous -f sha="$GITHUB_SHA"
+          gh release delete continuous --yes || true
+          gh release create continuous dist/* --prerelease --title "Continuous build" --notes \
+            "Built from ${GITHUB_SHA::7} ($GITHUB_REF_NAME) on $(date -u '+%Y-%m-%d %H:%M UTC'). Replaced on every push; for a fixed version take a tagged release. See README for how to start each package."

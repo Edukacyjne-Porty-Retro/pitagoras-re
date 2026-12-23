@@ -31,12 +31,18 @@ include(GNUInstallDirs)
 
 if(PIT_BUILD_APP)
     add_subdirectory(app)
-    # `cpack` makes the Windows zip (docs/packaging.md); the Linux AppImage is built by linuxdeploy.
+    # `cpack` makes the Windows zip and the macOS disk image (docs/packaging.md); the Linux AppImage
+    # is built by linuxdeploy.
     set(CPACK_PACKAGE_NAME "pitagoras")
     set(CPACK_PACKAGE_VENDOR "pitagoras-re")
-    set(CPACK_GENERATOR "ZIP")
+    if(APPLE)
+        set(CPACK_GENERATOR "DragNDrop")
+    else()
+        set(CPACK_GENERATOR "ZIP")
+    endif()
     set(CPACK_PACKAGE_FILE_NAME "pitagoras-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
     set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+    set(CPACK_DMG_VOLUME_NAME "Pitagoras")
     include(CPack)
 endif()
 

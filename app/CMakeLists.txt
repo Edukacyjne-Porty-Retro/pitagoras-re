@@ -60,9 +60,14 @@ if(TARGET Qt6::Multimedia)
     target_compile_definitions(pitagoras PRIVATE PIT_HAVE_MULTIMEDIA)
 endif()
 
-# The port's own icon (app/packaging; not the original's) for the Windows executable.
+# The port's own icon (app/packaging; not the original's) for the Windows executable and the macOS
+# bundle.
 if(WIN32)
     target_sources(pitagoras PRIVATE packaging/pitagoras.rc)
+elseif(APPLE)
+    target_sources(pitagoras PRIVATE packaging/pitagoras.icns)
+    set_source_files_properties(packaging/pitagoras.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(pitagoras PROPERTIES MACOSX_BUNDLE_ICON_FILE pitagoras.icns)
 endif()
 
 set_target_properties(pitagoras PROPERTIES
@@ -83,16 +88,25 @@ set(PIT_LICENCE_FILES
     ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/COPYING.LIB
     ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/AUTHORS
     ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/system.sfd)
-if(WIN32)
-    # windeployqt copies the Qt libraries and plugins beside the executable.
+if(WIN32 OR APPLE)
+    # windeployqt copies the Qt libraries and plugins beside the executable; macdeployqt into the
+    # bundle. The README and the licences go beside it, at the top of the zip or the disk image.
     qt_generate_deploy_app_script(TARGET pitagoras OUTPUT_SCRIPT pit_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
     install(SCRIPT ${pit_deploy_script})
-    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION .)
+    if(APPLE)
+        # No Apple developer account (docs/packaging.md): an ad-hoc signature, which Apple silicon
+        # needs to run the bundle at all once macdeployqt has changed its files.
+        install(CODE [[
+            execute_process(COMMAND codesign --force --deep --sign - "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/pitagoras.app"
+                            COMMAND_ERROR_IS_FATAL ANY)
+        ]])
+    endif()
+    install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION .)
     install(FILES ${PIT_LICENCE_FILES} DESTINATION licences/wine-fonts)
 elseif(UNIX AND NOT APPLE)
     # Desktop entry and icon; the AppImage takes them from here (linuxdeploy bundles the Qt libraries).
     install(FILES packaging/pitagoras.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES packaging/pitagoras.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+    install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
     install(FILES ${PIT_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR}/wine-fonts)
 endif()
