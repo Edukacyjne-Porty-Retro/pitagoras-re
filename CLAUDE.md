@@ -22,6 +22,7 @@ Read first:
 - [docs/tools.md](docs/tools.md): Notatnik, Kalkulator and the picture editor (the platform's programs).
 - [docs/media.md](docs/media.md): the Pomocnik (HELP.BIN), sounds, Dźwięk, Standardowe ustawienia okien.
 - [docs/help.md](docs/help.md): how the original opens PIT.HLP (HLOAD.BIN, topics per window) and the WinHelp format.
+- [docs/packaging.md](docs/packaging.md): install rules, the Windows zip and the Linux AppImage (CI jobs).
 
 Every reader in `core/` has a Python twin (`tools/pitfmt.py` for formats, `tools/pitmarkup.py` for
 markup); change both together and keep `tools/check.sh` green (identical dumps, also on damaged input).
@@ -217,10 +218,23 @@ A button's tip, as the original draws it:
 QT_QPA_PLATFORM=offscreen build/app/pitagoras --tip 'wstaw potęgę' --png work/tip.png
 ```
 
-Run the app headless:
+Run the app headless; without `--data` it uses the folder chosen on first run, asking with the
+platform's folder dialog when none is saved yet (`docs/ui.md#the-data-folder`; `--show` still
+defaults to `Pitagoras 2000` in the current folder):
 
 ```bash
-QT_QPA_PLATFORM=offscreen build/app/pitagoras
+QT_QPA_PLATFORM=offscreen build/app/pitagoras --data "Pitagoras 2000"
+```
+
+Install the port into a scratch tree, or pack it into a zip (`docs/packaging.md`; on Windows add
+`-C Release`):
+
+```bash
+DESTDIR=work/inst cmake --install build --prefix /usr
+```
+
+```bash
+cpack --config build/CPackConfig.cmake -B work/package
 ```
 
 File manifest of the original (names, sizes, hashes only):

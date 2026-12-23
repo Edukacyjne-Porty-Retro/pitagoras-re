@@ -40,6 +40,7 @@ qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE
     pagepainter.cpp
     pagepainter.hpp
     aboutdialog.cpp
+    datafolder.cpp
     helpwindow.cpp
     pomocnik.cpp
     printresults.cpp
@@ -59,9 +60,39 @@ if(TARGET Qt6::Multimedia)
     target_compile_definitions(pitagoras PRIVATE PIT_HAVE_MULTIMEDIA)
 endif()
 
+# The port's own icon (app/packaging; not the original's) for the Windows executable.
+if(WIN32)
+    target_sources(pitagoras PRIVATE packaging/pitagoras.rc)
+endif()
+
 set_target_properties(pitagoras PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Pitagoras"
     MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.pitagoras-re"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
 )
+
+# Installing (docs/packaging.md). The package holds the port only: the user points it at their own
+# installed copy of the original on first run (docs/ui.md#the-data-folder).
+install(TARGETS pitagoras
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Wine's System font is LGPL-2.1-or-later: its licence, authors and source go with the binary.
+set(PIT_LICENCE_FILES
+    ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/README.md
+    ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/COPYING.LIB
+    ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/AUTHORS
+    ${PROJECT_SOURCE_DIR}/third_party/wine-fonts/system.sfd)
+if(WIN32)
+    # windeployqt copies the Qt libraries and plugins beside the executable.
+    qt_generate_deploy_app_script(TARGET pitagoras OUTPUT_SCRIPT pit_deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
+    install(SCRIPT ${pit_deploy_script})
+    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION .)
+    install(FILES ${PIT_LICENCE_FILES} DESTINATION licences/wine-fonts)
+elseif(UNIX AND NOT APPLE)
+    # Desktop entry and icon; the AppImage takes them from here (linuxdeploy bundles the Qt libraries).
+    install(FILES packaging/pitagoras.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/pitagoras.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+    install(FILES ${PIT_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR}/wine-fonts)
+endif()

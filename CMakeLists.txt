@@ -23,8 +23,21 @@ endif()
 add_subdirectory(core)
 add_subdirectory(cli)
 
+# On Windows the executable and the Qt DLLs go to the package's top folder.
+if(WIN32)
+    set(CMAKE_INSTALL_BINDIR "." CACHE STRING "Executables")
+endif()
+include(GNUInstallDirs)
+
 if(PIT_BUILD_APP)
     add_subdirectory(app)
+    # `cpack` makes the Windows zip (docs/packaging.md); the Linux AppImage is built by linuxdeploy.
+    set(CPACK_PACKAGE_NAME "pitagoras")
+    set(CPACK_PACKAGE_VENDOR "pitagoras-re")
+    set(CPACK_GENERATOR "ZIP")
+    set(CPACK_PACKAGE_FILE_NAME "pitagoras-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+    set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+    include(CPack)
 endif()
 
 if(PIT_BUILD_TESTS)

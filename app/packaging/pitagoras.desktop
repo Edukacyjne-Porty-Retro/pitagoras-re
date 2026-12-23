@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Pitagoras
+GenericName=Mathematics exercises
+GenericName[pl]=Ćwiczenia z matematyki
+Comment=Port of Pitagoras 2000; needs an installed copy of the original
+Comment[pl]=Port programu Pitagoras 2000; wymaga zainstalowanego oryginału
+Exec=pitagoras
+Icon=pitagoras
+Categories=Education;Math;

@@ -37,3 +37,58 @@ jobs:
       - run: cmake -S . -B build -DPIT_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
+
+  # Packages (docs/packaging.md). They hold the port only; users point it at their own installed
+  # copy of the original on first run.
+  windows-zip:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          modules: 'qtmultimedia'
+          cache: true
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIT_BUILD_TESTS=OFF
+      - run: cmake --build build --config Release --parallel
+      - name: Package
+        run: cpack --config build/CPackConfig.cmake -C Release -B build/package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitagoras-windows
+          path: build/package/*.zip
+
+  linux-appimage:
+    # The oldest supported runner, so the AppImage runs on older distributions too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          modules: 'qtmultimedia'
+          cache: true
+      - name: System libraries for the xcb platform plugin
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libgl1-mesa-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIT_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/usr
+      - run: cmake --build build --parallel
+      - run: DESTDIR=$PWD/AppDir cmake --install build
+      - name: AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
+          EXTRA_QT_MODULES: 'multimedia'
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-*.AppImage
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitagoras-linux
+          path: '*.AppImage'

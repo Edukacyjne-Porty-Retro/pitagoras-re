@@ -92,6 +92,26 @@ places **[unconfirmed]**.
 
 The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control.
 
+## The data folder
+
+A port addition: the port ships none of the original's files, so it needs the user's installed
+copy (PLAN §1, "Assets"). `app/datafolder.cpp`:
+
+- `--data FOLDER` is used as given.
+- Without it, the folder saved in the settings (`dataFolder`) is used when it still holds
+  `Pit2000.exe`, `CONTROL.DAT`, `GPH.RES` and a bank (`PIT-P.BNK` or `PIT-L.BNK`), names compared
+  without case.
+- Otherwise (the first run, or the folder moved or lost its files) the platform's folder dialog
+  "Wskaż folder programu Pitagoras 2000" opens, in the saved folder when it still exists, else in
+  the home folder. A folder without those files gives a warning naming the missing ones, with
+  Retry (choose again) and Cancel (quit). A good choice is saved; giving up quits without
+  changing the setting.
+- The port never writes into that folder; its own state stays in its settings and data folders.
+
+`--screen` runs accept the dialog at once, so it takes the folder it starts in (checked with a
+scratch `XDG_CONFIG_HOME`: first run, second run without the dialog, `--data` over the saved
+folder, a lost folder asking again).
+
 ## Standard controls
 
 The EXE uses no BWCC: it neither imports nor loads BWCC.DLL, and the `BorBtn`, `BorDlg`, … class names

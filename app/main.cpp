@@ -13,6 +13,7 @@
 //   pitagoras --data <folder> --show <archive>/<member>#<exercise> --hint [--png <file>]
 // --ops prints the page's drawing operations, laid out with the real fonts, to stdout.
 
+#include "datafolder.hpp"
 #include "exeresources.hpp"
 #include "exercisewindow.hpp"
 #include "widgets.hpp"
@@ -198,6 +199,8 @@ int main(int argc, char** argv)
     QCommandLineParser cli;
     cli.addHelpOption();
     cli.addVersionOption();
+    // Without --data the app uses the folder chosen on first run (datafolder.hpp); --show still
+    // defaults to "Pitagoras 2000" in the current folder.
     const QCommandLineOption dataOpt(QStringLiteral("data"), QStringLiteral("The original's folder."),
                                      QStringLiteral("folder"), QStringLiteral("Pitagoras 2000"));
     const QCommandLineOption showOpt(QStringLiteral("show"),
@@ -271,17 +274,36 @@ int main(int argc, char** argv)
 
     if (!cli.isSet(showOpt)) {
         QApplication::setOrganizationName(QStringLiteral("pitagoras-re"));
+        // With --screen, dialogs opened before the main window close at once as if OK was pressed,
+        // so the first-run folder dialog takes the folder it starts in.
+        QTimer early;
+        if (cli.isSet(screenOpt)) {
+            QObject::connect(&early, &QTimer::timeout, [] {
+                if (auto* d = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                    if (auto* box = qobject_cast<QMessageBox*>(d))
+                        std::fprintf(stderr, "message: %s: %s\n", qPrintable(box->windowTitle()), qPrintable(box->text()));
+                    d->accept();
+                }
+            });
+            early.start(10);
+        }
+        const QString data = resolveDataFolder(cli.isSet(dataOpt) ? cli.value(dataOpt) : QString());
+        early.stop();
+        if (data.isEmpty()) {
+            std::fprintf(stderr, "pitagoras: no data folder chosen\n");
+            return 1;
+        }
         try {
-            const ExeResources res(cli.value(dataOpt));
-            Session session(cli.value(dataOpt));
-            Help::setFolder(cli.value(dataOpt));
+            const ExeResources res(data);
+            Session session(data);
+            Help::setFolder(data);
             MainWindow main(session, res, cli.value(backgroundOpt));
             if (cli.isSet(screenOpt)) {
                 const QString name = cli.value(screenOpt);
                 QWidget* w = &main;
                 if (cli.isSet(studentOpt))
                     main.setStudent(cli.value(studentOpt));
-                StudentDialog dlg(cli.value(dataOpt), main.store(), &main);
+                StudentDialog dlg(data, main.store(), &main);
                 ZakresDialog zakres(session.scope(), res, &main);
                 std::unique_ptr<QDialog> results;
                 std::unique_ptr<ChooserDialog> chooser;
@@ -344,9 +366,9 @@ int main(int argc, char** argv)
                     page.fill(Qt::white);
                     QPainter p(&page);
                     p.setRenderHint(QPainter::Antialiasing, false);
-                    ResultsPage data = main.resultsPage();
-                    if (cli.isSet(dateOpt)) data.date = QDate::fromString(cli.value(dateOpt), Qt::ISODate);
-                    paintResultsPage(p, page.width(), page.height(), data);
+                    ResultsPage printed = main.resultsPage();
+                    if (cli.isSet(dateOpt)) printed.date = QDate::fromString(cli.value(dateOpt), Qt::ISODate);
+                    paintResultsPage(p, page.width(), page.height(), printed);
                     p.end();
                     return page.save(cli.value(pngOpt)) ? 0 : 1;
                 }
