@@ -642,7 +642,7 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
                                          bool example)
 {
     // The exercise is chosen again, apart from the chooser's preview: the student's record of the file
-    // decides (docs/results.md#the-exercise-shown).
+    // decides (docs/results.md#which-exercise-a-file-opens-with).
     std::optional<pit::Exercise> ex;
     pit::Line codes;
     int number = 0;

@@ -273,12 +273,12 @@ CLEAR; [ui.md](ui.md#the-exercise-window)):
 | π ∞ ∪ ∅ ≤ ≥ T N | The characters `p i U o d g T N` **[code 1070:034a-046a]**. |
 | C | The text becomes `||`; the cursor is kept and clamped by the repaint, so after a fraction the next one lands where the old cursor was (in e4 the new fraction got the denominator) **[obs]**. |
 | OK | Checks the answer ([checking an answer](#checking-an-answer)). |
-| book | Help **[unconfirmed what it opens]**. |
+| book | The help topic `OkOdp`, as F1 ([help.md](help.md#the-topics-each-window-asks-for)). |
 
 - After a wrong answer that leaves the question open the field keeps its text, and new keys are
   added to it (`9`, wrong, `9` gives `99`); the C button clears it **[obs]**.
 - In teacher mode (DS:422f) a button fills the field with the first correct answer (1070:2bae).
-- The power key shows the tooltip "wstaw potęgę" **[obs: e5]**; the port has no tooltips yet.
+- The buttons' tips are in [ui.md](ui.md#tips).
 
 ## Points and score
 
@@ -309,8 +309,8 @@ Round(*earned* / *total* · 100), computed by the 8087 at 64-bit precision and r
 integer, ties to even (FISTP, 1128:11d8): 23 of 40 gives 58, 59 of 200 gives 29 (the quotient is
 29.4999…), 1 of 8 gives 12 **[code]**. Observed in Symetria (3 points, `/W/` 2, one question): right
 at once 100 %, wrong then right 33 %, wrong twice 0 %, each shown as "Poprzedni wynik" and "Wynik"
-**[obs]**. It is stored per exercise in the student's results, where 200
-means "not done" (M6). A total of 0 would divide 0 by 0, which the original does not guard; no
+**[obs]**. It is stored per exercise in the student's results
+([results.md](results.md)). A total of 0 would divide 0 by 0, which the original does not guard; no
 exercise has one (all 3331 questions carry a positive `\points`) **[data]**, and the port gives 0.
 
 **Leaving early** (1030:6ce5 closes the window): the window keeps a flag at +0x96, cleared when it
@@ -326,7 +326,7 @@ done:
   Symetria; the chooser then shows "Poprzedni wynik: 0 %" and Rozwiązane counts it]**. Any other
   exercise ends with 0 and no box, keeping the points of its done questions **[code]**; only 15
   exercises are of that kind, all in test files (PIT-PE `!ALG`, `!GEO`, PIT-LM `TEST-ALG`,
-  `TEST-GEO`) **[data]**, and in test mode the window ends with 0x58 instead (M6) **[code]**.
+  `TEST-GEO`) **[data]**, and in test mode the window ends with 0x58 instead **[code]** ([tests.md](tests.md)).
 
 ### Hint pages
 

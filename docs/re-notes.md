@@ -16,8 +16,8 @@ in [PLAN.md](PLAN.md).
 4. String constants live in the code segment as Pascal strings and are loaded as immediates
    (`mov di, imm; push cs; push di`), so Ghidra makes no references to them. Find them with a byte search
    (length byte + text), then search for the offset as an immediate.
-5. Far calls show as `lcall 0:ffff` in a raw `objdump` of a segment; only Ghidra resolves the
-   relocations.
+5. Far calls show as `lcall 0:ffff` in a raw `objdump` of a segment; Ghidra resolves the relocations.
+6. Through the MCP bridge, `close_project` leaves it stuck until Ghidra restarts.
 
 ## Runtime library (Borland Pascal 7 for Windows) [NE 38, Ghidra 1128]
 
@@ -45,7 +45,7 @@ Program zostanie zakończony."`, so the number is the Turbo Pascal run-time erro
    beeps and halts).
 2. Creates the splash window `TSplashWindow_Init` (1000:5d33) with `n_wait.bmp`, a popup with style
    `0x90800000` (`WS_POPUP|WS_VISIBLE|WS_BORDER`).
-3. Then reads `bank.cfg`, creates its fonts (`CreateFont` ×7) and continues (not traced yet).
+3. Then reads `bank.cfg` and creates its fonts (`CreateFont` ×7, [render.md](render.md#fonts)).
 
 **[obs]** Before step 2 the program creates `pit.wts` and writes one byte (Wine `+int21` trace).
 
@@ -76,7 +76,7 @@ Rules written up in [markup.md](markup.md).
   `ExLines_Find` (10b8:04d9) returns the first line in the window that contains a key (0 if none);
   `ExLines_FindRequired` (10b8:03fc) shows a message box and calls `TerminateApp` instead. Keywords
   are Pascal strings in the code segment at 10b8:0565–0646. Consumed lines become `---` (10b8:059e).
-  The punctuation spaces (`markup.md`) are two copies of one loop: 10b8:0a62–0afe over the exercise
+  The punctuation spaces are two copies of one loop: 10b8:0a62–0afe over the exercise
   text (field +0x49, skipped with the text search when the last parameter, at BP+6, is non-zero) and
   10b8:1149–11e5 over the question text (+0x9d); the test is the byte ranges 0x2c–0x2e and 0x3a–0x3b
   and a following byte other than 0x20, then `Insert(' ', s, i+1)` (1128:180c). The help (+0xad) and
@@ -97,7 +97,7 @@ Rules written up in [markup.md](markup.md).
   Page rule at 1030:54b7–5598: a line containing `[NX]` (string 1030:460c), or the line index
   reaching the revealed count (local 0xfcd2, from object +0xa8 + 1), adds 10 to y (object +0x8f),
   draws MoveTo(0, y)/LineTo(+0x2d, y) unless object +0x8d is set, then adds 10 again. Seen in the
-  hints window's trace (`render.md#text-pages`).
+  hints window's trace ([render.md](render.md#text-lines)).
 - `Picture_Draw` (1068:1572): one `RTL_Pos` test per keyword, keywords from 1068:144f; a
   near-copy at 1068:8224 measures (1068:823c).
 - Math substitution table: 1130:21f4, entries of 23 bytes (`string[10]` name, `string[11]`
@@ -122,10 +122,9 @@ Rules written up in [render.md](render.md).
 - `GDI` calls in Ghidra's output show their arguments reversed (Pascal order): `TEXTOUT(seg, count,
   str, strseg, y, x)`, `MOVETO(seg, y, x)`, `RECTANGLE(seg, bottom, right, top, left)`.
 
-
 ## Picture interpreter [Ghidra 1068]
 
-Rules in `docs/render.md#pictures`; addresses here.
+Rules in [render.md](render.md#pictures).
 
 - `Picture_Draw` 1068:1572 (dc, lines, font, y, var maxRight, var maxY): keyword chains at
   16b4 (`\window`) … 24ee (`\draw`), then 2678 (`\axis`), then 281d (`\segment`) … 6902
@@ -151,9 +150,11 @@ Rules in `docs/render.md#pictures`; addresses here.
   shows nothing; its plot loops map every point, which counts toward the picture's placement.
 - Number parser 1080:0904 is an expression evaluator; 1080:0766 is its `*`/`/` level.
 - Callers: `TextPage_Paint` 1030:526f / 52f9 (block handling 1030:50c1–5379, flag DS:3a9e,
-  heights DS:3a9c), plus 1030:a3ed and 1030:bc8d (not looked at yet).
+  heights DS:3a9c); 1030:a3ed (sizes the picture pane) and 1030:bc8d (paints it).
 - `HelpWindow_Init` 1030:5dc3: the hint / solution / textbook window ("Wskazówki",
-  "Rozwiązanie zadania", "Podręcznik"); its flag argument sets the text page's byte +0x8d.
+  "Rozwiązanie zadania", "Podręcznik"); its flag argument, set for the textbook, sets the text
+  page's byte +0x8d.
+
 ## Answers [Ghidra 1070, 1080]
 
 Rules in [answers.md](answers.md).
@@ -204,7 +205,7 @@ Rules in [answers.md](answers.md).
   1070:44c3, the key-down handler 1070:47e8 (arrows as VK + 500, Delete as 0x222, F1, Return as
   0x43c), the editor-mode layout entry 1078:0177 and its character path in `Math_Box` 1078:0fb8
   (stops, lowercase variables, the YES_B/NO_B bitmaps; strings DS:2592 `yes_b`, DS:2598 `no_b`).
-  Rules in `answers.md#the-answer-field`.
+  Rules in [answers.md](answers.md#the-answer-field).
 
 ## Exercise window, tips, hint pictures [Ghidra 1030, 10a0]
 
@@ -223,7 +224,7 @@ Rules in [answers.md](answers.md).
   `WM_GETMINMAXINFO` 2c89 (DS:1568); Odpowiedź's `WM_MOVE` 1070:0084 (DS:1f34); Obrazki's `WM_SIZE`
   1030:24ed (DS:12dc); the caption's `WM_LBUTTONDOWN` 10a0:24ed (DS:2c44).
 - `ExerciseWin_ShowQuestion` 1030:0a44: switching questions (copies the answers to the field,
-  re-sizes Pytanie, repositions the windows).
+  re-sizes Pytanie; moves no window).
 - `TextPage_Paint` 1030:559f → 5a5b–5abb: picture lines without `\inside` appended to +0x93.
 - `BitmapButton_Init` 10a0:5470 (tip text at +0x18d), `BitmapButton_MouseMove` 10a0:57f3 (timer
   0x113, 504 ms), `BitmapButton_Timer` 10a0:566d, `BitmapButton_ShowTip` 10a0:1421, `ToolTip_Init`
@@ -405,8 +406,8 @@ installer **[obs, unconfirmed for the installer]**. `setup.sh` copies `PIT-SMB.T
 Fonts folder, which makes PitagorasSymbol available.
 
 Textbook topics are reached with `Down` in the Podręcznik list: 2 opens Przeksztalcenia, 4
-Nierownosci, 5 Funkcja_liniowa, 10 Trojkat (so the list holds more than the topics, probably
-headings; 9 opens nothing). `key Next` pages through a topic.
+Nierownosci, 5 Funkcja_liniowa, 10 Trojkat (section rows count and open
+nothing). `key Next` pages through a topic.
 
 Exercises (`tools/wine/steps/exercise.steps`): in the Zadania list, `Down` n then `Return` opens the
 set chooser for 1 Obliczenia liczbowe, 2 Przekształcenia algebraiczne, 3 Równania, 4 Nierówności,
@@ -477,16 +478,3 @@ caller. Not checked in Wine's source.
 (`i386-unix`) in the container `tools/wine/Containerfile`: the splash, then the main window and the
 "Wybór ucznia" dialog. So the data and the program are fine, and the failure belongs to the host's Wine.
 Use the container for every run of the original. Never patch the EXE for this.
-
-## First screen **[obs]**
-
-From `tools/wine/container.sh tools/wine/run.sh` (1024×768 Xvfb):
-
-- Main window (title "Pitagoras"), maximised, with menu *Plik, Wyniki, Narzędzia, Opcje, Pomoc*, and a
-  toolbar of bitmap buttons with captions: *Zakres, Zadania, Sesja, Postępy, Testy, Drukuj, Notes,
-  Kalkulat., Wyjście, Pomoc*, then a sound toggle and a clock (`HH:MM:SS`).
-- The client area shows one of the `tlopit*.btm` backgrounds (3D shapes on a grid), picked at random
-  from `\*.btm` and stretched (1050:0090, 1050:0385; details in [ui.md](ui.md#the-first-screen)).
-- A modal dialog "Wybór ucznia": "Wybierz ucznia z listy lub dopisz nowego:", an edit field pre-filled
-  with "Uczeń" (the contents of `PIT.NAM`), an empty list, and buttons *OK, Usuń, Pomoc* in the BWCC
-  style.

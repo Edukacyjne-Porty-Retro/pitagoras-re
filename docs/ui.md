@@ -1,8 +1,8 @@
 # Screens and windows
 
-The window layout of Pitagoras 2000 screen by screen, as the port must rebuild it (milestone M5).
+The windows of Pitagoras 2000 screen by screen, and what the port does differently.
 The program's own windows are not dialog resources ([formats.md](formats.md#executables)); its code
-creates them with fixed sizes and positions, so the numbers come from the running original. Evidence
+places them itself, so the numbers come from the running original. Evidence
 labels as in [PLAN.md](PLAN.md); everything here is **[obs]** unless marked otherwise.
 
 ## Recording a screen
@@ -80,7 +80,8 @@ The background (1050:0090) **[code 1050:0090, 1050:0385, 10a0:2332]**:
   the right part of the screen, which the dialogs leave visible).
 - The menu item Tło (525) switches the picture off and on.
 - The port's main window starts with the original's 966 × 665 client area and can be resized down to
-  640 × 632; the picture is stretched again by the same rule. Tematy keeps its place and size.
+  640 × 632; the picture is stretched again by the same rule, and Tematy follows the height
+  ([below](#after-choosing-a-student)).
 
 Two more 46 × 46 buttons exist but are hidden (at 181 and 290): alternatives for the Testy and Notes
 places **[unconfirmed]**.
@@ -100,7 +101,7 @@ The original has no accelerator table **[data: no RT_ACCELERATOR resource]** and
 plain OWL windows built in code, not dialogs, so Windows' dialog keys do not apply: in every window
 of the program Escape closes nothing, Tab does not move the focus and Return does not press a
 button **[obs: work/m7k/k2-*.png, the student dialog with the caret in its field; the chooser and
-the results windows in [re-notes.md](re-notes.md#wine-driving-the-original-to-a-page) and
+the results windows in [re-notes.md](re-notes.md#wine-driving-the-original-to-a-page-obs) and
 [results.md](results.md)]**. Each window class has its own `WM_KEYDOWN` handler in its message table
 (found by scanning the data segment for OWL DMTs; [re-notes.md](re-notes.md)):
 
@@ -122,8 +123,8 @@ work as in any Windows menu (Alt and the letter).
 
 The port: `ui::installOriginalKeys` (app/widgets.cpp) filters the keys of every window marked with
 `ui::useOriginalKeys` (the program's own windows; message boxes, the platform's dialogs and the
-help window keep their keys): Escape and Tab are dropped outside the dialogs, and Return reaches only the widgets
-marked with `ui::takesReturn` (the answer field, Tematy's list) or `ui::onReturn` (the chooser's
+help window keep their keys): Escape and Tab are dropped outside the dialogs, and Return reaches
+only the widgets marked with `ui::takesReturn` (the answer field, Tematy's list) or `ui::onReturn` (the chooser's
 list, which accepts). The main window takes F2-F9 (`MainWindow::keyPressEvent`), its background
 takes the focus on a click, and Tematy's list swallows F2-F10. `--key KEY` with `--screen` presses
 keys in the first modal window that opens (printing whether it closed) or in the main window;
@@ -151,15 +152,16 @@ system stretches it. The port draws in Qt's logical pixels, which are the origin
 lets Qt scale them, with the screen's scale factor rounded **down** to a whole number
 (`Qt::HighDpiScaleFactorRoundingPolicy::RoundPreferFloor`, set in app/main.cpp): 1.25 and 1.5 give
 1, 1.75 to 2.9 give 2, 3 gives 3. So every pixel of a bitmap, a frame line or the System font
-becomes a whole square of screen pixels with no blur or uneven columns, and the fixed-size
-windows (the exercise window is 631 × 569) still fit the screen, which rounding up would break on
-a 1920 × 1080 display at 150 %. The price is a smaller window there than other programs have; the
+becomes a whole square of screen pixels with no blur or uneven columns, and the windows (the main
+one starts with a 966 × 665 client area) still fit the screen, which rounding up would break on a
+1920 × 1080 display at 150 %. The price is a smaller window there than other programs have; the
 environment variable `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough` (or `Round`) asks Qt for the
 exact (or nearest) factor instead. Outline fonts are drawn at the scaled size, still without
 antialiasing on the pages (as the original).
 
 Checked on the offscreen platform (logical DPI 120, 144, 168, 192 on a 96 base, and
-`QT_SCALE_FACTOR` 1.5 and 2): the exercise window comes out 631 × 569 at 1.25 and 1.5 and
+`QT_SCALE_FACTOR` 1.5 and 2; before the exercise window took its height from the screen): the
+exercise window comes out 631 × 569 at 1.25 and 1.5 and
 1262 × 1138 at 1.75 and 2; at 2 the main window, the Tematy tree, the exercise window, Wyniki
 ogólne and the chooser are the 1× pictures with each pixel doubled and sharp text, while the
 pass-through 1.5 shows bitmaps with uneven doubled columns. Not checked on a real scaled display
@@ -168,7 +170,7 @@ of Windows, macOS or Linux.
 ## The data folder
 
 A port addition: the port ships none of the original's files, so it needs the user's installed
-copy (PLAN §1, "Assets"). `app/datafolder.cpp`:
+copy ([PLAN.md](PLAN.md#1-decisions)). `app/datafolder.cpp`:
 
 - `--data FOLDER` is used as given.
 - Without it, the folder saved in the settings (`dataFolder`) is used when it still holds
@@ -306,16 +308,14 @@ Each `PITMENU` item and what the port does with it (the port's command ids are t
   either number besides the EXE **[data]**; what would run the program with them (a demo, a
   launcher) is **[unconfirmed]**. The port has no such switches.
 
-## Results windows
+## Windows described elsewhere
 
-The exit summary, Wyniki ogólne, Bieżąca sesja and Postępy w nauce, with their geometry and bars, are
-in [results.md](results.md#windows) (window trees `work/m6w/e1.tree`, `w1.tree`, `b3.tree`,
-`c1.tree`). Menu ids: 303 Bieżąca sesja, 304 Wyniki ogólne, 311 Postępy w nauce; on the toolbar
-Zadania (x 57) opens 304, Sesja 303 and Postępy 311 **[obs]**. The Testy tab, the test window, Wyniki testu and Wyniki
-testów (912, also the toolbar's Testy) are in [tests.md](tests.md) (trees `work/m6t/b1.tree`,
-`e1.tree`, `f1.tree`). The textbook window "Podręcznik", the examples chooser
-("Lista przykładów") and the exercise window in example mode are in [textbook.md](textbook.md)
-(trees `work/m6x/a2.tree`, `b1.tree`, `b2.tree`).
+- The exit summary, Wyniki ogólne, Bieżąca sesja and Postępy w nauce: [results.md](results.md#windows).
+  On the toolbar Zadania opens Wyniki ogólne **[obs]**.
+- The Testy tab, the test window, Wyniki testu and Wyniki testów (also the toolbar's Testy):
+  [tests.md](tests.md).
+- The textbook window, "Lista przykładów" and the exercise window in example mode:
+  [textbook.md](textbook.md).
 
 ## O programie
 
@@ -396,9 +396,8 @@ Class `OKZAD01`, title "Zadanie - " and the topic, top level at 335,115, 639 × 
 - Tips [code ExerciseWin_Init 1030:e6ec–ef2c, strings in DS]: "Pytanie", "Odpowiedź", "Rysunki"
   (two variants), "Wskazówki" (or "Rozwiązanie zadania" in another mode, chosen by fields +0x9b and
   +0xb0), "Rysunki do wskazówek", "Notes", "Edytor rysunków", "Następny", "Poprzedni", "Wyjście",
-  "Pomoc". So MBT7 opens the notes and MBT8 the picture editor ([tools.md](tools.md)), the main window's Notes and drawing
-  tools **[data: the tips]**; both are M6 in the port, whose buttons do nothing yet. The book
-  (MBTHELP, and F1 in the answer field) opens PIT.HLP, also M6.
+  "Pomoc". So MBT7 opens the notes and MBT8 the picture editor ([tools.md](tools.md)); the book
+  (MBTHELP) opens the help ([help.md](help.md)).
 - The points box "Zadanie za *N* pkt. / Do uzyskania *N* pkt." is painted: a grey (128) rectangle at
   461,1, 156 × 32, then the two lines in white bold Arial (17 px in the port) from *x* 472, capitals
   from *y* 3 and 20, each drawn opaque on the same grey (the second line's background covers the
@@ -422,8 +421,8 @@ Pytanie's size comes from its text [code 1030:afce, run when the window is made 
 question or its text changes]: each line is measured from *x* 10 (text with GetTextExtent, `$…$`
 with the maths measurer) and the window is the widest line's right edge + 85 wide; the line tops
 start at 30 and the window is the last line's bottom + 35 high. Wskazówki follows it: 12 pixels
-below, down to 537 **[obs: the two exercises in the table]**, but only when the window opens. The port measures with its own
-layout; with this machine's Arial it gives 413 × 125 for FU-PW-07's 410 × 125 **[obs]**.
+below, down to 537 **[obs: the two exercises in the table]**, but only when the window opens. The port
+measures with its own layout; with this machine's Arial it gives 413 × 125 for FU-PW-07's 410 × 125 **[obs]**.
 
 Details of the inner windows **[obs]**:
 
@@ -458,9 +457,9 @@ and 34 lower):
 - The caption drags an inner window (it passes the press on to its window as a caption press
   **[code 10a0:24ed]**); a click anywhere in one brings it to the front **[obs: h.tree]**. The red
   frame in the toolbar does not follow **[obs: d.png]**.
-- Pytanie and Odpowiedź stop at the work area's edges **[code 1030:9c7a, 1070:0084; obs: i.tree]**; Wskazówki and the
-  hint pictures stop at the left and top, and with 60 pixels left at the right and bottom **[code
-  1030:0206, 1030:a0cf; obs: k.tree]**. Obrazki has no limit **[code: no `WM_MOVE` entry]**;
+- Pytanie and Odpowiedź stop at the work area's edges **[code 1030:9c7a, 1070:0084; obs: i.tree]**;
+  Wskazówki and the hint pictures stop at the left and top, and with 60 pixels left at the right and
+  bottom **[code 1030:0206, 1030:a0cf; obs: k.tree]**. Obrazki has no limit **[code: no `WM_MOVE` entry]**;
   the port gives it the 60-pixel rule, so that it cannot be lost.
 - The edges of all but Odpowiedź can be dragged **[data: styles; obs: c.tree]**; Wskazówki's smallest
   size is 200 × 180 **[code 1030:2c89]**, the others' 112 × 27 in the port **[unconfirmed]**. A
@@ -490,5 +489,5 @@ eight symbol keys' from a string[18] table at DS:20be ("liczba pi", "nieskończo
 zbiorów", "zbiór pusty", "mniejszy lub równy", "większy lub równy", "Tak", "Nie"), "wyczyść", OK
 "potwierdź odpowiedź" (seen under Wine), the book "Pomoc".
 
-A verdict ("źle!") is a standard message box titled "Informacja" (warning icon, OK), placed by
-Windows; the port draws its own.
+A verdict ("źle!") is a standard message box titled "Informacja" (warning icon, OK); the port shows
+Qt's.

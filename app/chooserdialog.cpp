@@ -16,7 +16,7 @@
 
 namespace {
 
-// Client 524 x 320 and the recorded places (docs/ui.md#the-chooser).
+// Client 524 x 320 and the recorded places (docs/ui.md#the-chooser-lista-zadań).
 constexpr int kWidth = 524, kHeight = 320;
 const QRect kList(12, 35, 150, 162);
 const QRect kPreview(175, 35, 335, 191);

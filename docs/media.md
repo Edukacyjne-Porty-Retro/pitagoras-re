@@ -14,7 +14,7 @@ labels follow [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md); Ghidra names are i
 | `KOM_01.snf` … `KOM_18.snf` | WAV, PCM 16-bit mono 22 050 Hz: the Pomocnik's spoken remarks **[data]** |
 | `soundc*.SNC` (9) | WAV, PCM 8-bit 11 025 Hz: played on a correct answer **[code 1000:51d8, 1030:71f7]** |
 | `soundw*.SNW` (12) | WAV, PCM 8-bit 22 050 Hz: played on a wrong answer **[code 1000:51d8, 1030:7f17]** |
-| `HLOAD.BIN` | A help launcher (slice 6), not media |
+| `HLOAD.BIN` | A help launcher ([help.md](help.md)), not media |
 
 The animations, by their frames **[data: work/m6p/frames.png]**: `z-a` thumbs down (6 frames),
 `z-d` shrugging (3), `z-g` raising a finger (5), `z-n` thumbs up (4), `z-s` greeting with both arms
@@ -117,7 +117,7 @@ fall through with whatever the last case left **[code]**; Pit2000 never sends th
 Details of the senders:
 
 - **Tematy** (1000:2576, run when the Zadania selection changes): score and solved are the panel's
-  bars ([results.md](results.md#totals); +0x46 score, +0x4a solved, [code 1090:4eee]). Remark 14
+  bars ([results.md](results.md#totals-of-a-group); +0x46 score, +0x4a solved, [code 1090:4eee]). Remark 14
   is sent only when DS:2dac is clear; opening the student dialog (1028:1056) or Zakres (1010:02ab)
   sets it and this check clears it, so the first update after them stays silent **[code]**. A
   remark 10–12 and then 14 can both be sent; the second is then dropped by the busy rule.
@@ -145,16 +145,13 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
   x, y.
 - When an exercise window opens, a 36-byte file gives only its own left, top (words 0–1) and
   width, height (words 10–11); the inner windows are placed from the size **[code 1030:db56]**.
-  Without the file the window is at x = screen width − width − 50, y = 115, height = screen
-  height − 165 **[code]**, which is 335,115 639 × 603 at 1024 × 768 **[obs: ui.md]**.
+  The rules are in [ui.md](ui.md#resizing-the-exercise-window).
 - At every start the program truncates `wpos.dat` (a text `Rewrite`, then `Close`)
   **[code 1000:5274]**, so the positions last for one run.
 - Opcje → Standardowe ustawienia okien (515) **[code 1000:4d08]**: with an exercise window open
   (DS:3a7e > 0) the box "Aby zmiany odniosły skutek, okna z zadaniami muszą być zamknięte."
-  titled "Problem" (information icon) and nothing else **[obs: work/m6p/d3.png]**; otherwise "Zostały przywrócone standardowe
-  ustawienia okien." titled "Informacja", and `wpos.dat` is truncated.
-- The main window does not use `wpos.dat`: it is at 25,25, screen size less 50 in each direction
-  **[code 1000:51d8]**.
+  titled "Problem" (information icon) and nothing else **[obs: work/m6p/d3.png]**; otherwise "Zostały
+  przywrócone standardowe ustawienia okien." titled "Informacja", and `wpos.dat` is truncated.
 
 ## The port
 
@@ -163,12 +160,11 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
 - The Pomocnik: `app/pomocnik.cpp` is a window of the program itself (no second process), with
   the original's height, place, timer, table and drop rules. It is wider than the original's 133
   pixels, so that the caption fits beside the buttons of today's title bars, with the animation
-  centred; the width is an estimate, as a program cannot ask for the title bar's. It reads the AVI frames itself
-  (`app/avi.cpp`, uncompressed 24-bit only, which is all the data has).
+  centred; the width is an estimate, as a program cannot ask for the title bar's. It reads the AVI
+  frames itself (`app/avi.cpp`, uncompressed 24-bit only, which is all the data has).
 - Unlike the original, closing the Pomocnik with its own button unticks Opcje → Pomocnik, so one
   choice brings it back; the sound and the Pomocnik are kept between runs
   ([ui.md](ui.md#kept-between-runs)).
 - Window positions: the port keeps the last closed exercise window's place and size in memory for
   the run (not in a file, as the original's lasts only one run anyway); 515 forgets it with the
-  original's boxes. The layout at other sizes is in
-  [ui.md](ui.md#resizing-the-exercise-window).
+  original's boxes and also puts the main window back.

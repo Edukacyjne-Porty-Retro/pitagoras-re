@@ -1,69 +1,78 @@
-# Pitagoras 2000 port
+# Pitagoras 2000 – nowa wersja
 
-A reimplementation of **Pitagoras 2000**, a Polish mathematics tutor for schools by Nahlik Soft
-(Windows 3.1/95, 2000), for current Windows, Linux and macOS. It keeps the original's look and
-rules: the exercises with their hints and answer checking, the textbook (Podręcznik) and its
-examples, the tests (Testy), the student results and their charts, the help file and the
-Pomocnik.
+Program **Pitagoras 2000** firmy Nahlik Soft (Windows 3.1/95, 2000 r.), multimedialny kurs
+matematyki dla szkół, napisany od nowa dla współczesnych systemów Windows, Linux i macOS. Zachowuje
+wygląd i zasady oryginału: zadania ze wskazówkami i sprawdzaniem odpowiedzi, Podręcznik
+z przykładami, testy, wyniki uczniów z wykresami, pomoc i Pomocnika.
 
-This is an independent project, not affiliated with Nahlik Soft. **It contains none of the
-original's files**: no exercises, pictures, sounds or texts. To use it you need your own installed
-copy of Pitagoras 2000; the port reads that folder and never writes into it.
+To niezależny projekt, niezwiązany z firmą Nahlik Soft. **Nie zawiera żadnych plików oryginału**:
+zadań, obrazków, dźwięków ani tekstów. Do działania potrzebna jest własna, zainstalowana kopia
+programu Pitagoras 2000; ta wersja tylko czyta jej folder i nigdy niczego w nim nie zapisuje.
 
-## Download
+## Pobieranie
 
-Ready-made packages are on the repository's **Releases** page:
+Gotowe pakiety są na stronie **Releases** repozytorium:
 
-- **continuous**: built from the latest commit, replaced on every push.
-- **vX.Y.Z**: a tagged version, when there is one.
+- **continuous**: zbudowany z najnowszej wersji kodu, zastępowany po każdej zmianie,
+- **vX.Y.Z**: wydanie z numerem wersji, jeśli już jakieś jest.
 
-| System | File | How to start it |
+| System | Plik | Jak uruchomić |
 |---|---|---|
-| Windows 10 or later, 64-bit | `pitagoras-…-windows-x64.zip` | Unpack the zip anywhere and run `pitagoras.exe`. The program is not signed, so SmartScreen may warn about it: *More info → Run anyway*. |
-| macOS 12 or later (Apple silicon and Intel) | `pitagoras-…-macos.dmg` | Open the disk image and drag **pitagoras** to Applications. The program is not notarised (the project has no Apple developer account), so the first start is blocked: open *System Settings → Privacy & Security* and click *Open Anyway*, or run `xattr -dr com.apple.quarantine /Applications/pitagoras.app` in Terminal. |
-| Linux, x86-64 (glibc 2.35 or later, e.g. Ubuntu 22.04) | `pitagoras-…-linux-x86_64.AppImage` | `chmod +x` the file and run it. It needs FUSE 2 (`libfuse2`); without it, run it with `--appimage-extract-and-run`. |
+| Windows 10 lub nowszy, 64-bitowy | `pitagoras-…-windows-x64.zip` | Rozpakuj archiwum w dowolnym miejscu i uruchom `pitagoras.exe`. Program nie jest podpisany, więc może pojawić się ostrzeżenie SmartScreen: wybierz *Więcej informacji → Uruchom mimo to*. |
+| macOS 12 lub nowszy (Apple silicon i Intel) | `pitagoras-…-macos.dmg` | Otwórz obraz dysku i przeciągnij **pitagoras** do folderu Aplikacje. Program nie jest notaryzowany (projekt nie ma konta deweloperskiego Apple), więc system zablokuje pierwsze uruchomienie: otwórz *Ustawienia systemowe → Prywatność i ochrona* i kliknij *Otwórz mimo to* albo wpisz w Terminalu `xattr -dr com.apple.quarantine /Applications/pitagoras.app`. |
+| Linux, x86-64 (glibc 2.35 lub nowszy, np. Ubuntu 22.04) | `pitagoras-…-linux-x86_64.AppImage` | Nadaj plikowi prawo wykonywania (`chmod +x`) i uruchom go. Potrzebny jest FUSE 2 (`libfuse2`); bez niego uruchom plik z opcją `--appimage-extract-and-run`. |
 
-## First start
+## Pierwsze uruchomienie
 
-The port asks once for the folder of your installed Pitagoras 2000, the one that holds
-`Pit2000.exe`, `CONTROL.DAT`, `GPH.RES` and `PIT-P.BNK` or `PIT-L.BNK` (on Windows usually
-`C:\Program Files\Pitagoras 2000` or wherever the installer put it). It remembers the folder; if
-the folder moves, it asks again. The original's installer runs only on Windows: on Linux or macOS,
-copy the installed folder from a Windows machine, or install it with Wine and point the port at
-the folder inside the Wine prefix.
+Program poprosi o wskazanie folderu z zainstalowanym Pitagorasem 2000, czyli tego, w którym są
+`Pit2000.exe`, `CONTROL.DAT`, `GPH.RES` oraz `PIT-P.BNK` lub `PIT-L.BNK`. Zapamięta go i zapyta
+ponownie tylko wtedy, gdy folder zniknie lub zostanie przeniesiony.
 
-`pitagoras --data FOLDER` uses another folder for one run.
+Instalator oryginału działa tylko w systemie Windows. W Linuksie i macOS skopiuj zainstalowany folder
+z komputera z Windows albo zainstaluj program przez Wine i wskaż folder wewnątrz prefiksu Wine.
 
-## Where the port keeps its data
+`pitagoras --data FOLDER` używa innego folderu, tylko w tym jednym uruchomieniu.
 
-Students and their results are the port's own files, in the original's formats, kept apart from
-the original's folder:
+## Korzystanie z programu
+
+Program działa jak oryginał: wybierz ucznia, a potem temat w oknie Tematy (Zadania, Podręcznik,
+Testy).
+
+- **Klawisze funkcyjne** działają, gdy aktywne jest okno główne (kliknij jego tło): F2 Wyniki ogólne,
+  F3 Bieżąca sesja, F4 Postępy w nauce, F5 Notatnik, F6 Zakres, F7 Wybór ucznia, F8 włącza i wyłącza
+  dźwięk, F9 O programie. F1 otwiera pomoc w pozostałych oknach programu.
+- **Notatnik, Kalkulator i edytor rysunków** to programy systemowe: edytor tekstu, kalkulator
+  i program graficzny.
+
+Czego nie było w oryginale:
+
+- W oknach dialogowych Escape zamyka okno, Tab przechodzi między jego elementami, a spacja naciska
+  wybrany przycisk.
+- Podręcznik i Wskazówki można przewijać kółkiem myszy.
+- Okno Tematy dopasowuje wysokość do okna głównego, gdy zmienisz jego rozmiar.
+- Program pamięta między uruchomieniami położenie i rozmiar okna głównego, ostatniego ucznia oraz
+  ustawienia dźwięku, Pomocnika i tła.
+
+Na ekranach o dużej rozdzielczości okna są skalowane przez liczbę całkowitą (1, 2, 3, …), żeby grafika
+oryginału pozostała ostra. Przy skalowaniu ekranu 125 % lub 150 % okna zachowują więc oryginalną
+wielkość. Zmienna środowiskowa `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough` włącza skalowanie
+dokładnie takie jak w systemie.
+
+## Gdzie są zapisywane dane
+
+Lista uczniów i ich wyniki to osobne pliki w formatach oryginału, poza jego folderem:
 
 - Windows: `%APPDATA%\pitagoras-re\Pitagoras\students`
 - macOS: `~/Library/Application Support/pitagoras-re/Pitagoras/students`
 - Linux: `~/.local/share/pitagoras-re/Pitagoras/students`
 
-The settings (the data folder, window places, sound) are in the platform's usual place for
-application settings, under `pitagoras-re/Pitagoras`.
+Ustawienia programu są tam, gdzie dany system trzyma ustawienia aplikacji, pod nazwą
+`pitagoras-re/Pitagoras`.
 
-## Using it
+## Budowanie ze źródeł
 
-It works like the original: choose a student, then a topic in Tematy (Zadania, Podręcznik,
-Testy). As in the original, the main window's function keys open its windows when the main window
-has the focus (click its background): F2 Wyniki ogólne, F3 Bieżąca sesja, F4 Postępy w nauce,
-F5 Notatnik, F6 Zakres, F7 Wybór ucznia, F8 sound on or off, F9 O programie; F1 opens the help in
-the program's windows. Notatnik, Kalkulator and the picture editor start the system's own text
-editor, calculator and paint program.
-
-On high-resolution screens the windows are scaled by a whole number (1, 2, 3, …) so that the
-original's pixel graphics stay sharp; on a screen scaled to 125 % or 150 % they therefore keep
-their original size. Set the environment variable `QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough`
-to scale by the exact factor instead.
-
-## Building from source
-
-Needs CMake 3.21 or later, a C++20 compiler and Qt 6.5 or later (Widgets, PrintSupport, and
-Multimedia for sounds).
+Potrzebne są CMake 3.21 lub nowszy, Ninja, kompilator C++20 i Qt 6.5 lub nowsze (Widgets,
+PrintSupport oraz Multimedia do odtwarzania dźwięku).
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -72,21 +81,19 @@ ctest --test-dir build --output-on-failure
 build/app/pitagoras
 ```
 
-The core library and the command-line tool `pit-tool` (file dumps, answer checking, layout) build
-without Qt with `-DPIT_BUILD_APP=OFF`. `cpack --config build/CPackConfig.cmake` packs a zip (Windows)
-or a disk image (macOS); the release workflow in `.github/workflows/release.yml` shows the whole
-packaging, the AppImage included ([docs/packaging.md](docs/packaging.md)).
+Z opcją `-DPIT_BUILD_APP=OFF` powstaje, bez Qt, sama biblioteka z narzędziem wiersza poleceń
+`pit-tool`. Tworzenie pakietów opisuje [docs/packaging.md](docs/packaging.md).
 
-## How it was made
+## Jak powstał ten program
 
-The port is written from rules recorded in `docs/`, gathered from the original's data files, its
-behaviour (run under Wine) and the analysis of its executable; no code was translated from the
-original. [docs/PLAN.md](docs/PLAN.md) has the plan and status, and
-[docs/PORTING_GUIDELINES.md](docs/PORTING_GUIDELINES.md) the process rules. `tools/check.sh` runs
-every test layer, part of which needs an installed copy of the original in `Pitagoras 2000/`.
+Kod napisano na podstawie zasad spisanych w folderze `docs/` (po angielsku). Pochodzą one z plików
+danych oryginału, z obserwacji jego działania pod Wine i z analizy pliku wykonywalnego; żaden fragment
+kodu nie został przetłumaczony z oryginału. Plan i stan prac opisuje [docs/PLAN.md](docs/PLAN.md),
+a zasady pracy [docs/PORTING_GUIDELINES.md](docs/PORTING_GUIDELINES.md). `tools/check.sh` uruchamia
+wszystkie testy; część z nich wymaga kopii oryginału w folderze `Pitagoras 2000/`.
 
-## Licence
+## Licencja
 
-GPL-3.0-or-later ([LICENSE](LICENSE)). The program includes Wine's System font
-(`third_party/wine-fonts`, LGPL-2.1-or-later), whose licence, authors and source come with every
-package. Pitagoras 2000 itself belongs to its authors and is not part of this project.
+GPL-3.0-or-later ([LICENSE](LICENSE)). Program zawiera czcionkę System z projektu Wine
+(`third_party/wine-fonts`, LGPL-2.1-or-later); jej licencja, lista autorów i źródło są w każdym
+pakiecie. Sam Pitagoras 2000 należy do swoich autorów i nie jest częścią tego projektu.

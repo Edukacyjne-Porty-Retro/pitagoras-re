@@ -1,6 +1,6 @@
 #pragma once
 
-// The chooser "Lista zadań" (docs/ui.md#the-chooser, docs/catalog.md#the-chooser): the exercise
+// The chooser "Lista zadań" (docs/ui.md#the-chooser-lista-zadań, docs/catalog.md#the-chooser): the exercise
 // files of one topic, a preview of one exercise's text, the previous result, OK, Anuluj, Pomoc.
 
 #include "pit/catalog.hpp"

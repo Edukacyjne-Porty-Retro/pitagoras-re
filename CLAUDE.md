@@ -166,10 +166,10 @@ QT_QPA_PLATFORM="offscreen:configfile=$PWD/work/screen.json" build/app/pitagoras
 ```
 
 Press keys with `--key KEY` (repeatable; in the first modal window, which reports whether it closed, or
-in the main window; `docs/ui.md#keyboard`). Run menu commands first with `--command ID` (repeatable; `-306` is the toolbar's Kalkulat.), or with
-`--screen exercise` click toolbar buttons with `--tool N` (1-based from the left; 6 Notes, 7 the
-picture editor); message
-boxes close by themselves and print their title and text. Stand-in programs on the PATH show what is
+in the main window; `docs/ui.md#keyboard`). Run menu commands first with `--command ID` (repeatable;
+`-306` is the toolbar's Kalkulat.), or with `--screen exercise` click toolbar buttons with `--tool N`
+(1-based from the left; 6 Notes, 7 the picture editor); message boxes close by themselves and print
+their title and text. Stand-in programs on the PATH show what is
 started (`docs/tools.md`):
 
 ```bash

@@ -7,10 +7,6 @@ code is `app/textbookwindow.cpp`, `app/mainwindow.cpp` (`openTextbook`) and the 
 `app/exercisewindow.cpp`. Evidence labels follow [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md). The
 checks against the original used `PIT-P.BNK` under the container's Wine **[obs: work/m6x]**.
 
-The glossary (Słownik, `DICT.DAT`) is an item of `PITMENU2` only, a menu the original never loads,
-and its toolbar button is never shown, so the glossary cannot be opened
-([ui.md](ui.md#menus-and-the-menu-checklist)).
-
 ## Opening a topic
 
 Double-clicking a topic of the Podręcznik tab opens it (`Cmd_OpenTextbook` 1000:19a5) **[code]**:
@@ -58,7 +54,8 @@ lines from there (`TextPage_VScroll` 1030:3c0a) **[code; obs]**:
   *Obliczenia liczbowe*: 2 → 18, 1 → 17 → 35 → 50 at 768; 1 → 15 → 29 → 43 at 700; 1 → 24 → 45 →
   68 at 900; 1 → 27 → 53 → 70 at 1000 **[obs: work/m6x/d3, e1, e2; work/m6y/s, c, u]**. A sum of
   pixel heights does not fit (at 900 one step passes 499 pixels, the next only 397). The division
-  is fitted to the four sizes; that the code divides by 30 is **[unconfirmed]**. Page Up is taken
+  is fitted to the four sizes; the scroll handler does load 30 for the textbook **[code 1030:3c33]**,
+  but how it uses it was not traced **[unconfirmed]**. Page Up is taken
   as the same rule backwards **[unconfirmed]**. End does nothing **[obs: f1]**.
 - The last record that can be at the top leaves ⌊client height / 20⌋ − 7 records from it to the
   end, the appended `" "` included: 10, 14, 20 and 25 for page clients 357, 425, 557 and 657 high;
@@ -67,15 +64,15 @@ lines from there (`TextPage_VScroll` 1030:3c0a) **[code; obs]**:
 - The colour in force at the top is the last `.textcolor` before it: a heading right after its
   colour line stays red when the colour line is passed **[obs: e2]**.
 - The port adds the mouse wheel over the whole page: one record per line of the wheel (three a notch
-  by default). In the hints window (Wskazówki) a line is one arrow step, and the wheel stops at the end of the text.
+  by default). In the hints window (Wskazówki) a line is one arrow step, and the wheel stops at the
+  end of the text.
 - The original's vertical scroll bar runs from 0 to 100; the port's runs over the records
   **[unconfirmed: the mapping]**. What the horizontal bar scrolls is **[unconfirmed]**; the port
   scrolls the page sideways by pixels.
 
 The port's page matches the original's ink row for row at the top, after one arrow, after
 Page Down once, twice, three times and at the last record, at all four screen heights **[obs:
-work/m6x, work/m6y]**. The comparison at 900 found a layout difference in the `\bigl(` line,
-since fixed ([render.md](render.md)).
+work/m6x, work/m6y]**.
 
 ## Examples
 
@@ -106,5 +103,5 @@ OK in the examples chooser opens the file's exercise in example mode (`Main_Open
   free.
 - Nothing is scored and nothing is recorded.
 - The examples' help starts with a `.play` line, which takes 6 pixels (an empty line, then 14 back,
-  [render.md](render.md)) **[obs: the solution text 6 lower than without it]**; the sound itself is
-  slice 5.
+  [render.md](render.md)) **[obs: the solution text 6 lower than without it]**; the sound itself never
+  plays ([media.md](media.md#dźwięk)).

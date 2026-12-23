@@ -1,6 +1,6 @@
 # Packaging
 
-How the port is installed, packaged and released for Windows, Linux and macOS (M7). Every package
+How the port is installed, packaged and released for Windows, Linux and macOS. Every package
 holds the port only. No file of the original goes in: on first run the user points the port at
 their own installed copy ([ui.md](ui.md#the-data-folder)). The user-facing instructions are in the
 [README](../README.md).
@@ -38,8 +38,8 @@ cpack --config build/CPackConfig.cmake -C Release -B build/package
 - **Windows**: `pitagoras-VERSION-windows-x64.zip`; unpack anywhere, run `pitagoras.exe`. Not
   signed, so SmartScreen may warn.
 - **macOS**: `pitagoras-VERSION-macos.dmg`, one universal bundle (arm64 and x86_64, deployment
-  target macOS 12, Qt 6.8's minimum). The owner has no Apple developer account (PLAN §9), so the
-  bundle carries only an ad-hoc signature (`codesign --sign -` after macdeployqt, which Apple
+  target macOS 12, Qt 6.8's minimum). The owner has no Apple developer account
+  ([PLAN.md](PLAN.md#1-decisions)), so the bundle carries only an ad-hoc signature (`codesign --sign -` after macdeployqt, which Apple
   silicon needs to run modified binaries at all) and is not notarised: Gatekeeper blocks the first
   start until the user allows it (README).
 - **Linux**: `pitagoras-VERSION-linux-x86_64.AppImage`, built on Ubuntu 22.04 (the oldest
@@ -67,7 +67,7 @@ cpack --config build/CPackConfig.cmake -C Release -B build/package
   also with a file name given by `-D CPACK_PACKAGE_FILE_NAME`.
 - The desktop entry validates; the `.icns` holds PNG images of 16 to 1024 pixels in the right
   entries (checked by a parser; no macOS here); the workflow files parse as YAML.
-- Not yet run: the workflows, which need the repository on GitHub. So the Windows zip
-  (windeployqt, the icon), the macOS disk image (universal build, macdeployqt, the ad-hoc
-  signature, the icon) and the AppImage (including whether Qt Multimedia's plugins come along;
-  without them the port is silent) are **unchecked**, as is the publishing step.
+- The release workflow has run on GitHub. Its first macOS build failed to link, as Qt 6.8 asks for
+  the AGL framework that newer macOS SDKs no longer have; `app/CMakeLists.txt` now drops it. The
+  runs since then, and the packages themselves (the Windows zip, the disk image, and whether the
+  AppImage brings Qt Multimedia's plugins, without which the port is silent), are **unchecked**.

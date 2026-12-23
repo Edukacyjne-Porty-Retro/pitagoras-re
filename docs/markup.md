@@ -5,7 +5,7 @@ How Pitagoras 2000 reads its exercise files (`.EXF`), its textbook (`PODR.DAT`) 
 layer underneath (length-prefixed strings, XOR 4 for `.EXF`) is in [formats.md](formats.md).
 Evidence labels as in [PLAN.md](PLAN.md); Ghidra names and addresses in [re-notes.md](re-notes.md).
 
-Acceptance (milestone M2): both readers print identical parse trees of all 802 exercise files, the
+Both readers print identical parse trees of all 802 exercise files, the
 2 textbooks and the glossary, and identical self-test reports. The self-test finds no unknown
 command and no unresolved reference beyond the six [defects of the original](#defects-of-the-original).
 Both readers also agree on 250 folders of damaged markup (`tools/check.sh`).
@@ -29,8 +29,8 @@ nothing else (otherwise the value is invalid, shown as `?` in the dump). The rea
 ### File
 
 1. If the first line contains `\ex`, the header is the second line. This marks the 43 `P-*.EXF`
-   files, each of which has a spoken commentary (`.play`) **[data]**; what the flag changes is not
-   known yet **[unconfirmed]**.
+   files, each of which has a spoken commentary (`.play`) **[data]**: the examples, which only
+   Przykłady lists ([catalog.md](catalog.md#the-chooser)).
 2. Header line: the first 5 characters are dropped (`[TP] ` or `\test`), then every space; what is
    left is the set's **code** (`1pla`, `5czw`, `malg`) **[code]**.
 3. Then exercises, one after another. An exercise is every line up to and including the first line
@@ -48,7 +48,7 @@ Applied in this order to the exercise's line list **[code]**:
 |---|---|
 | `\globalexit`, `\disabled` | The first line containing each sets the flag and is removed. Further copies are ignored. |
 | Text | The first line containing `\begin text` starts the exercise text; it runs up to the next line containing `\end text`. Required: without it the EXE shows an error and quits. |
-| Title | The first line containing `[TL]`, minus its **first 7 characters**, at most 70. The tag is 5 characters long, so the first two letters of the title are lost too; where the EXE shows this title is not known yet **[unconfirmed]**. |
+| Title | The first line containing `[TL]`, minus its **first 7 characters**, at most 70. The tag is 5 characters long, so the first two letters of the title are lost too; where the EXE shows this title is **[unconfirmed]**. |
 | Questions | Repeated, see below, at least once, then again while `\begin question` occurs before the next `\end question`. |
 
 The exercise title is searched before the questions, so an exercise without its own `[TL]` takes
@@ -95,14 +95,14 @@ again by *containment* (`TextPage_Paint` 1030:4622) **[code]**:
 
 | Class | Test | Meaning |
 |---|---|---|
-| `exlink` | contains `.ex` | Textbook link to an exercise set: minus 4 characters, spaces removed, is the set code. The EXE passes it to the parent window (message 9) **[code]**; that it opens the set is **[unconfirmed]**. |
+| `exlink` | contains `.ex` | Textbook link to an exercise set: minus 4 characters, spaces removed, is the set code. The EXE passes it to the parent window (message 0x709), which then shows the Przykłady button ([textbook.md](textbook.md#examples)) **[code]**. |
 | `bitmap` | contains `.bankpic`, `.respic` or `.controlpic` | A bitmap from the bank, level or control archive. Unused in the content **[data]**. |
 | `sound` | contains `.play` | Minus 6 characters, spaces removed: a WAV member of the same archive, played and listed as "komentarz N". |
 | `color` | contains `.` and `textcolor` | Text colour `r,g,b` (`.textcolor 255,0,0`). |
 | `page` | contains `[NX]` | Page break in help and the textbook. |
 | `lose` | starts with `\`, contains `\lose` | The points a help page costs: summed over the lines of the page a click reveals, so a `\lose` after a `[NX]` prices the next page ([answers.md](answers.md#hint-pages)) **[code; obs]**. |
-| `cr`, `cls` | starts with `\`, contains `\cr` / `\cls` | Not a picture command; effect for M3. |
-| `inside` | starts with `\inside` | Removed when help is prepared; it switches on inline drawing of the help's picture lines, which otherwise go to a separate list (`HelpPages_Prepare` 1030:2ef6) **[code]**. That the list is the picture pane is **[unconfirmed]**. |
+| `cr`, `cls` | starts with `\`, contains `\cr` / `\cls` | Not a picture command; see [render.md](render.md#text-lines). |
+| `inside` | starts with `\inside` | Removed when help is prepared; it switches on inline drawing of the help's picture lines, which otherwise go to the [hint pictures](render.md#hint-pictures) (`HelpPages_Prepare` 1030:2ef6) **[code]**. |
 | `firstfree` | starts with `\firstfree` | Anywhere in the help: the first page is shown when the hints window opens, at no cost ([answers.md](answers.md#hint-pages)) **[code]**. |
 | `picture` | any other line starting with `\` | A picture command, see below. |
 | `crtext` | contains `\cr` | Drawn as an empty line. |
@@ -120,8 +120,8 @@ this order; `\COLOR` and `\TEXTCOLOR` on an upper-cased copy, the rest as writte
 \sqrbsqrt \sqroversqr \ellipse`
 
 Arguments follow as comma-separated numbers. Because the test is by substring, some lines match
-two keywords: `\textcolor` contains `\text`, and `\cubeoversqr` contains `\cube`. Whether both
-handlers run is for the renderer (M3); the dump lists every match.
+two keywords: `\textcolor` contains `\text`, and `\cubeoversqr` contains `\cube`. The first one
+found in its chain decides ([render.md](render.md#the-interpreter)); the dump lists every match.
 
 A backslash line that matches no keyword does nothing. In the content these are 26 lines **[data]**:
 `\half` (14), `\full` (5), `\cont` (3), `\par` (2), `\texcolor` (1, a typo for `\textcolor`) and one
@@ -138,7 +138,7 @@ the symbol font with `|`. A line with an odd number of `$` stops the program **[
 content has none **[data]**.
 
 Six math commands in the content are in neither list: `\circ` (14), `\,` (6), `\cos` (6), `\sin`
-(2), `\.` (1), `\8` (1) **[data]**. What the renderer does with them is part of M3.
+(2), `\.` (1), `\8` (1) **[data]**. They are drawn as their characters.
 
 ## Textbook and glossary
 

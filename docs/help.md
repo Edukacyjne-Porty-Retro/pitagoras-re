@@ -39,7 +39,7 @@ two topics are listed, the window picks one by its mode **[code: the test before
 | Wybór ucznia | `OkWybUcz` | 1028:0023, 1028:032d |
 | O programie (F1) | `CharProg` | 1028:03f6 |
 | The exercise window | `Testy` (test mode), `RozZad`, `OkPrzyk` (example mode) | 1030:078c, 07a5, 07b8 |
-| The hints window | `ZakPod`, `Rozzad` | 1030:2a1b, 1030:2a2e |
+| The textbook, the hints window | `ZakPod`, `Rozzad` | 1030:2a1b, 1030:2a2e |
 | The exercise toolbar | `PasOkZad`, `OkPrzyk` (example mode) | 1030:e265, 1030:e278 |
 | Tematy's Pomoc | `ZakZad`, `ZakPod`, `ZakTest` (by tab) | 1060:08ea, 0912, 0925 |
 | Tematy (another) | a string from the window (+0x4b) | 1060:3b2d |
@@ -177,10 +177,9 @@ and the topic's title.
     `Testy` in test mode). In test mode the original's handler sends `Testy` under F1 and then, with
     no test of the key, `RozZad` too **[code 1030:0771–07b8]**; which one WinHelp ends on is
     **[unconfirmed]**, and the port opens `Testy`.
-  - The hints window and the textbook: F1 `Rozzad`. The handler picks `ZakPod` when the page
-    object's byte +0x8d is set **[code 1030:29f8–2a2e]**; the textbook and the hints both draw the
-    `[NX]` rule that +0x8d suppresses ([render.md](render.md)), so both have it clear and send
-    `Rozzad`.
+  - The hints window: F1 `Rozzad`; the textbook: F1 `ZakPod`. One handler serves both and sends `ZakPod` when the page object's byte
+    +0x8d is set **[code 1030:29f8–2a2e]**, which the constructor does for the textbook **[code
+    1030:60b4–60bc]**.
 - Under Wine the original's help shows the contents topic ("Charakterystyka programu") for every
   Pomoc button, because Wine's WinHelp ignores the `JumpID` macro HLOAD.BIN sends after
   HELP_CONTENTS, and Help Topics (HELP_FINDER) opens nothing **[obs: work/m6h/c1.png, c2.png]**.

@@ -164,7 +164,7 @@ QImage renderHint(const QString& data, const std::string& archive, const std::st
         pit::Rgb color;
         int y = layoutBlock(*q.help, kTop, fonts, ops, color, pit::PictureAdvance::Window);
         // The revealed part of the hints ends with the same rule as a [NX] page break
-        // (render.md#text-pages); the whole block is shown here, so it closes the block.
+        // (render.md#text-lines); the whole block is shown here, so it closes the block.
         if (q.help->empty() || pit::classify(q.help->back()).cls != pit::LineClass::Page) y = pageRule(y, ops, kPageWidth);
         return paintPage(fonts, ops, y);
     }

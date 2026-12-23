@@ -141,8 +141,8 @@ advanced scope and the test student, ALGEBRA reads 4 % and 57 %, as in Wyniki og
 
 ## Windows
 
-All four are modal; Escape and Return do not close them, only the buttons **[obs]** (in the port Escape does, [ui.md](ui.md#keyboard)). Geometry in
-client coordinates; the frames are drawn with the window's own size, so their bottom lines fall
+All four are modal; Escape and Return do not close them, only the buttons **[obs]** (in the port
+Escape does, [ui.md](ui.md#keyboard)). Geometry in client coordinates; the frames are drawn with the window's own size, so their bottom lines fall
 below the client **[obs]**: sunken (3,3)–(w−8,h−28), raised (4,4)–(w−9,h−29).
 
 **Result bar** (`ui::drawResultBar`) **[obs]**: sunken edge on the window's outer pixels;

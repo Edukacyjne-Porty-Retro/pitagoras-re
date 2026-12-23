@@ -207,9 +207,9 @@ void TextbookWindow::keyPressEvent(QKeyEvent* e)
     case Qt::Key_PageUp: pageUp(); break;
     case Qt::Key_Down: lineDown(); break;
     case Qt::Key_Up: lineUp(); break;
-    // F1: the textbook is the same window as the hints, its page's +0x8d clear (its rules are drawn,
-    // docs/render.md), so Rozzad [code 1030:2a2e] (docs/help.md).
-    case Qt::Key_F1: Help::topic(QStringLiteral("Rozzad")); break;
+    // F1: the textbook is the same window as the hints, but with its page's +0x8d set, so ZakPod and
+    // not Rozzad [code 1030:2a07-2a1b] (docs/help.md).
+    case Qt::Key_F1: Help::topic(QStringLiteral("ZakPod")); break;
     default: QWidget::keyPressEvent(e); return;
     }
 }

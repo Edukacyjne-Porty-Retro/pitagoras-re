@@ -6,10 +6,9 @@ reference). Evidence labels as in [PLAN.md](PLAN.md): **[data]** checked byte-ex
 
 All integers are little-endian. All text is Windows-1250 (CP1250) unless stated otherwise.
 
-Acceptance (milestone M1): both readers produce byte-identical [canonical dumps](#canonical-dump)
+Both readers produce byte-identical [canonical dumps](#canonical-dump)
 over all 83 files and 902 archive members, with no parse errors, and also agree on 1000 damaged copies
-(`tools/check.sh`). Since M5 the dump also decodes the EXE's resources ([executables](#executables)),
-and 200 damaged copies of a compact NE file are checked as well.
+(`tools/check.sh`). 200 damaged copies of a compact NE file are checked as well.
 
 ## Contents
 
@@ -26,7 +25,7 @@ and 200 damaged copies of a compact NE file are checked as well.
 | `Pit2000.exe` | [NE executable](#executables): resources |
 | `HELP.BIN`, `HLOAD.BIN`, `CTL3D32.DLL` | PE executables: only the MZ header is read ([executables](#executables)) |
 | `PIT.HLP` | WinHelp 4: container, indexes, fonts, phrases, topic text, pictures ([help.md](help.md#pithlp)) |
-| `PIT-SMB.TTF` | not parsed; see [Not yet parsed](#not-yet-parsed) |
+| `PIT-SMB.TTF` | not parsed: loaded by Qt from the user's folder ([render.md](render.md#fonts)) |
 
 ## Archives
 
@@ -61,8 +60,8 @@ Across all 904 non-media members, XOR applies to `.EXF` and only to `.EXF`: no p
 XORed `\begin`, `\end`, `.topic`, `/E/` or `[TL]`, and every `.EXF` contains `\begin exercise` only after
 XOR. **[data]**
 
-Exercise files, the textbook and the glossary are specified in [markup.md](markup.md). For the other
-records, what is visible **[data]**, meaning **[unconfirmed]** unless marked:
+Exercise files, the textbook and the glossary are specified in [markup.md](markup.md); the topic
+lists, levels and trees in [catalog.md](catalog.md); the others are listed as they look **[data]**:
 
 | File | Records |
 |---|---|
@@ -89,15 +88,15 @@ records, what is visible **[data]**, meaning **[unconfirmed]** unless marked:
 `7fli`, `alg`, …). The other 8 start with **memory junk from the authoring tool**: a WAV header fragment
 (`mt\x10\x00…data`) or runs of `FE`/`FF` bytes. In two records (`PIT-P6.RES`, `PIT-P8.RES`) the junk
 fills the 255-byte limit, so the file name is cut short (`#P-OST`, `#P-ROW`). Readers must keep raw
-bytes and take the text after the **last** `#`. How the EXE copes with the cut names is for M2.
+bytes. The EXE splits at the first `#` ([catalog.md](catalog.md#the-chooser)); the port leaves out
+entries whose file cannot be read.
 
 Not listed in any `LIST.DAT` **[data]**:
 
 - one `.EXF` per L archive: `UKLAD-05.EXF`, `WIELO-07.EXF`, `ST-OS-05.EXF`, `ST-W4-05.EXF`, `WYK8.EXF`;
 - all 43 `.WAV` members. Each has an `.EXF` of the same base name in the same archive
-  (`P-OBL-5.WAV` ↔ `P-OBL-5.EXF`), so the sound probably belongs to that exercise file **[unconfirmed]**.
-
-Whether code refers to them is for M2.
+  (`P-OBL-5.WAV` ↔ `P-OBL-5.EXF`), an example whose `.play` line names it
+  ([markup.md](markup.md#line-classes)); the original never plays them ([media.md](media.md#dźwięk)).
 
 ## Exercise markup
 
@@ -145,7 +144,7 @@ bytes in the others). **[data]**
 |---|---|---|
 | `BANK.CFG` | `pit-p.bnk`, no line end | the current bank, written by *Zakres* ([catalog.md](catalog.md#zakres)) **[code 1010:029a]** |
 | `PIT.NAM` | `Uczeń` + CRLF | default student name: pre-fills "Wybór ucznia" **[obs]** |
-| `PIT.CFG` | 9 bytes `00 01 01 01 00 00 ff 01 01` | eight settings read in a row: six bytes, a 2-byte value at offset 4, two more bytes (reader 1000:30a6, writer 1000:4ac9) **[code]**; what each one is set by is for M5 **[unconfirmed]** |
+| `PIT.CFG` | 9 bytes `00 01 01 01 00 00 ff 01 01` | eight settings read in a row: six bytes, a 2-byte value at offset 4, two more bytes (reader 1000:30a6, writer 1000:4ac9) **[code]**; what most of them mean is **[unconfirmed]**; the port does not use the file |
 | `PIT.WTS` | 1 byte `00` | a probe: the EXE opens it and reads one byte to test that the data folder is readable, and ignores the value (10c8:000a) **[code]**; written at start-up **[obs]** |
 | `ZK.DAT` | 11 bytes `01` | the *Zakres* dialog: the scope (1 basic, 2 advanced), then ten check boxes, five per scope ([catalog.md](catalog.md#zakres)) **[code 1010:00c5, 1010:029a]** |
 | `PIT.LST` | short strings `E`, `pit-p5.res`, … `E`, `pit-pe.res`, `/E/` | the active levels: `E` + archive per level, written by *Zakres* ([catalog.md](catalog.md#zakres)) **[code 10a0:0441]** |
@@ -253,14 +252,6 @@ In the dump an executable prints `exe lfanew= signature=`; an NE file adds
 line per resource, decoded as `bitmap …` (header fields), `menu …` plus `item level= flags= id=|popup
 text=`, `dialog …` plus `control …`, or `string id= text=`. A resource whose data lies past the end of
 the file, or that fails to decode, prints `error "<message>"` under its `res` line.
-
-## Not yet parsed
-
-| File | Plan |
-|---|---|
-| `HELP.BIN`, `HLOAD.BIN` | Delphi helper programs; behaviour reimplemented in M6, not parsed |
-| `PIT-SMB.TTF` | loaded by Qt/FreeType from the user's folder (M3) |
-| `CTL3D32.DLL` | redistributable, dropped |
 
 ## Canonical dump
 

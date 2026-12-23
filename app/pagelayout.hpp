@@ -14,7 +14,7 @@
 // The colour of a `textcolor r,g,b` line.
 std::optional<pit::Rgb> parseColor(const std::string& line);
 
-// y += 10, a 1 px rule across the page, y += 10 (render.md#text-pages); returns the new y.
+// y += 10, a 1 px rule across the page, y += 10 (render.md#text-lines); returns the new y.
 int pageRule(int y, std::vector<pit::DrawOp>& ops, int width = 640);
 
 // Lays out a block of text lines and pictures (docs/render.md); returns the y after it. Text lines

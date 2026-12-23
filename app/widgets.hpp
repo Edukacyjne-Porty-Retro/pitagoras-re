@@ -44,7 +44,7 @@ void sunken(QPainter& p, const QRect& r, const QColor& dark = kGroove);
 // An etched rectangle: a 120 rectangle at r and a white one 1 pixel lower right.
 void etched(QPainter& p, const QRect& r);
 
-// A result bar as the original's bar windows draw it (docs/results.md#bars): `window` is the bar's
+// A result bar as the original's bar windows draw it (docs/results.md#windows): `window` is the bar's
 // child window; a sunken edge on its outer pixels, a cyan block value × (width − 2) / 100 wide with a
 // black outline, a white top-left and a darker bottom-right line inside, and "N %" centred.
 void drawResultBar(QPainter& p, const QRect& window, int value);
@@ -71,7 +71,7 @@ public:
     void setImages(QImage up, QImage down);
     void setBorder(const QColor& c);
     // The tip shown 504 ms after the pointer enters an enabled button, once per entry, until it
-    // leaves (docs/ui.md#tooltips); empty for none.
+    // leaves (docs/ui.md#tips); empty for none.
     void setTip(const QString& text) { tip_ = text; }
     const QString& tip() const { return tip_; }
     // Lets Tab reach the button in a dialog, where it then shows a dotted frame (docs/ui.md#keyboard).
