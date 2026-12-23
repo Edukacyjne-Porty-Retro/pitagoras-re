@@ -1,6 +1,16 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets PrintSupport)
 # Sound is optional: without Qt Multimedia the program is silent (docs/media.md).
 find_package(Qt6 6.5 QUIET COMPONENTS Multimedia)
+
+# Qt 6.8's OpenGL wrapper still links Apple's AGL framework, which newer Xcode SDKs no longer have
+# ("ld: framework 'AGL' not found"). The port uses no OpenGL of its own, so AGL is dropped.
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    get_target_property(pit_gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    if(pit_gl_libs)
+        list(FILTER pit_gl_libs EXCLUDE REGEX "(^-framework AGL|/AGL\\.framework)$")
+        set_target_properties(WrapOpenGL::WrapOpenGL PROPERTIES INTERFACE_LINK_LIBRARIES "${pit_gl_libs}")
+    endif()
+endif()
 qt_standard_project_setup()
 
 qt_add_executable(pitagoras WIN32 MACOSX_BUNDLE

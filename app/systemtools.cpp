@@ -13,6 +13,7 @@ namespace tools {
 
 namespace {
 
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
 // The first program of the list found on the PATH, started detached.
 bool startFirst(std::initializer_list<const char*> programs)
 {
@@ -23,6 +24,7 @@ bool startFirst(std::initializer_list<const char*> programs)
     }
     return false;
 }
+#endif
 
 #ifdef Q_OS_MACOS
 // An application bundle started through `open -a`, when it is installed.

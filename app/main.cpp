@@ -62,10 +62,9 @@
 
 namespace {
 
-// Page geometry of the viewer: the text page's left margin and first line top are traced
-// (docs/render.md#text-lines); the width is a placeholder until the windows are ported.
+// Page geometry of the viewer: the text page's first line top is traced (docs/render.md#text-lines);
+// the width is a placeholder until the windows are ported.
 constexpr int kPageWidth = 640;
-constexpr int kLeft = 10;
 constexpr int kTop = 2;
 
 bool printOps = false;  // --ops
