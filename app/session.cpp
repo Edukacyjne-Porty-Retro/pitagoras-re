@@ -5,6 +5,7 @@
 #include "pit/cp1250.hpp"
 #include "pit/strings.hpp"
 
+#include <QDir>
 #include <QFile>
 #include <QSettings>
 
@@ -58,6 +59,17 @@ void Session::setScope(const pit::Scope& s)
     QByteArray zk(1, static_cast<char>(s.scope));
     for (bool c : s.checked) zk.append(c ? 1 : 0);
     QSettings().setValue(QStringLiteral("zakres"), zk);
+}
+
+std::array<bool, 10> Session::installedLevels()
+{
+    // The entries of MOD.DAT, looked up by name [code 1010:0a10-0af2].
+    std::array<bool, 10> found{};
+    const QStringList files = QDir(folder_).entryList(QDir::Files);
+    const pit::Lines mod = data_.records("CONTROL.DAT", "MOD.DAT");
+    for (std::size_t k = 0; k < found.size() && k < mod.size(); ++k)
+        found[k] = files.contains(text(mod[k]), Qt::CaseInsensitive);
+    return found;
 }
 
 QString Session::word(const char* key)

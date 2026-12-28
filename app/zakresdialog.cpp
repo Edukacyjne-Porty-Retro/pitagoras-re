@@ -32,8 +32,9 @@ void textAt(QPainter& p, int x, int capTop, const QString& s)
 
 } // namespace
 
-ZakresDialog::ZakresDialog(const pit::Scope& scope, const ExeResources& res, QWidget* parent)
-    : QDialog(parent), res_(res), scope_(scope)
+ZakresDialog::ZakresDialog(const pit::Scope& scope, const std::array<bool, 10>& installed, const ExeResources& res,
+                           QWidget* parent)
+    : QDialog(parent), res_(res), scope_(scope), installed_(installed)
 {
     ui::useOriginalKeys(this);
     setWindowTitle(QStringLiteral("Zakres"));
@@ -73,10 +74,15 @@ void ZakresDialog::refresh()
     // empty one [obs: D3301 matches the original's ticked boxes].
     picture_->setImages(res_.bitmap(scope_.scope == 2 ? QStringLiteral("ZKR2") : QStringLiteral("ZKR1")), {});
     const int first = scope_.scope == 2 ? 5 : 0;
-    for (int k = 0; k < 5; ++k)
-        boxes_[k]->setImages(res_.bitmap(scope_.checked[static_cast<std::size_t>(first + k)] ? QStringLiteral("D3301")
-                                                                                            : QStringLiteral("D1301")),
+    for (int k = 0; k < 5; ++k) {
+        // D5301, disabled, when the level's archive is not in the folder [code 1010:0af2-0b48].
+        const auto i = static_cast<std::size_t>(first + k);
+        boxes_[k]->setImages(res_.bitmap(!installed_[i]        ? QStringLiteral("D5301")
+                                         : scope_.checked[i] ? QStringLiteral("D3301")
+                                                             : QStringLiteral("D1301")),
                              {});
+        boxes_[k]->setEnabled(installed_[i]);
+    }
     update();
 }
 

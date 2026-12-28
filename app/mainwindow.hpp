@@ -96,6 +96,8 @@ public:
     // With `example`, the window is in example mode (docs/textbook.md#examples) and records nothing.
     ExerciseWindow* openExercise(const QString& topic, const pit::ChooserEntry& entry, int index = -1,
                                  bool example = false);
+    // Whether an exercise of this file is open.
+    bool isOpen(const pit::ChooserEntry& entry) const;
     // A topic of the Podręcznik tab: its name and ids (docs/textbook.md). Null when nothing opens.
     TextbookWindow* openTextbook(const QString& name, const pit::Line& ids);
     // Opens a test of the Testy tab (docs/tests.md): exercise `row.number` of its file in test mode.

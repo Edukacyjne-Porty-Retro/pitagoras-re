@@ -82,6 +82,17 @@ const QString kKeyBackground = QStringLiteral("background");
 const QString kKeyPomocnik = QStringLiteral("pomocnik");
 const QString kKeyStudent = QStringLiteral("student");
 
+// Exercises open at once, each with its chooser waiting (DS:3a7e, 1000:3b1b).
+constexpr int kMostExercises = 5;
+
+// The file an exercise window shows, for isOpen().
+constexpr char kFileProperty[] = "pitFile";
+
+QByteArray fileKey(const pit::Line& archive, const pit::Line& member)
+{
+    return (QByteArray::fromStdString(archive) + '/' + QByteArray::fromStdString(member)).toUpper();
+}
+
 // The client area: the button face, with a white line along its top and left edges [obs]. The work
 // area follows its size.
 class Client : public QWidget {
@@ -295,7 +306,13 @@ void MainWindow::command(int id)
     } else if (id == kCmdTests) {
         // Both the menu item and the toolbar's Testy first turn Tematy to its Testy tab [obs:
         // work/iss/e0.png, g0.png].
-        if (!testRows().empty()) topics_->showTab(2);
+        // With no test in the scope only a message [code 1000:0084; obs: work/cmp/f2.png].
+        if (testRows().empty()) {
+            QMessageBox::information(this, QStringLiteral("Informacja"),
+                                     QString::fromUtf8("Aby zobaczyć wyniki testów musisz włączyć je w zakresie."));
+            return;
+        }
+        topics_->showTab(2);
         TestsDialog dlg(testRows(), this);
         dlg.exec();
     } else if (id == kCmdOverall) {
@@ -486,8 +503,8 @@ void MainWindow::tematyRemark(const pit::Line& ids)
 
 void MainWindow::restoreWindows()
 {
-    // 1000:4d08: only with no exercise window open.
-    bool open = false;
+    // 1000:4d08: only with no exercise window or chooser open.
+    bool open = chooser_ && chooser_->isVisible();
     for (ExerciseWindow* w : findChildren<ExerciseWindow*>())
         if (w->isVisible()) open = true;
     if (open) {
@@ -569,9 +586,19 @@ void MainWindow::chooseStudent(bool atStart)
 {
     tematyQuiet_ = true;  // 1028:1056
     StudentDialog dlg(session_.folder(), *store_, this,
-                      keepsSettings_ ? QSettings().value(kKeyStudent).toString() : QString());
+                      !student_.isEmpty() ? student_
+                      : keepsSettings_    ? QSettings().value(kKeyStudent).toString()
+                                          : QString());
     if (atStart) remark(27);  // 1028:1a8d
     if (dlg.exec() == QDialog::Accepted) {
+        // The student already chosen: nothing happens, the session goes on [code 1028:147a; obs:
+        // work/cmp/p3.png]. Another one: first the summary of the session that ends, whose OK and
+        // Anuluj both go on to the new student [code 1028:14f0; obs: work/cmp/r2.png, s2.png].
+        if (store_->active() && dlg.student() == student_ && store_->names().contains(student_)) return;
+        if (store_->active() && dlg.student() != student_) {
+            SummaryDialog summary(session_, *store_, this);
+            summary.exec();
+        }
         setStudent(dlg.student());
         keep(kKeyStudent, dlg.student());
     }
@@ -619,13 +646,14 @@ void MainWindow::closeEvent(QCloseEvent* e)
 void MainWindow::openZakres()
 {
     tematyQuiet_ = true;  // 1010:02ab
-    ZakresDialog dlg(session_.scope(), res_, this);
+    ZakresDialog dlg(session_.scope(), session_.installedLevels(), res_, this);
     if (dlg.exec() != QDialog::Accepted) return;
     const pit::Lines levels = session_.levels();
     session_.setScope(dlg.scope());
-    // The original leaves an open chooser as it is; the port closes one whose files may no longer be
-    // in the scope.
-    if (chooser_ && session_.levels() != levels) chooser_->deleteLater();
+    // The original leaves open choosers as they are; the port closes them, also those waiting behind
+    // an exercise, as their files may no longer be in the scope.
+    if (session_.levels() != levels)
+        for (ChooserDialog* c : findChildren<ChooserDialog*>()) c->deleteLater();
     store_->scopeChanged();
     topics_->reload();
     refreshTests(true);  // the last row [obs: work/iss/i1.png]
@@ -633,14 +661,30 @@ void MainWindow::openZakres()
 
 void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examples)
 {
-    // The chooser is not modal: another topic, or Przykłady, refills the open one; while its exercise
-    // is open it is hidden, then it comes back [obs: work/iss] (docs/ui.md#the-chooser-lista-zadań).
+    // The chooser is not modal: another topic, or Przykłady, refills the visible one. While its
+    // exercise is open it is hidden, then it comes back; meanwhile another topic gets a chooser of its
+    // own, up to five [code 1000:3b05, 1000:45f6; obs: work/iss, work/cmp/c1.tree]
+    // (docs/ui.md#the-chooser-lista-zadań).
+    int waiting = 0;
+    for (const ChooserDialog* c : findChildren<ChooserDialog*>())
+        if (c != chooser_) ++waiting;
+    if (waiting >= kMostExercises) {
+        QMessageBox::warning(this, QStringLiteral("Komunikat"), QString::fromUtf8("Masz za dużo otwartych zadań."));
+        return;
+    }
     auto* dlg = new ChooserDialog(session_, name, ids, examples, this);
     dlg->setAttribute(Qt::WA_DeleteOnClose, false);
     dlg->previous = [this](const pit::ChooserEntry& e) { return store_->previous(e); };
     dlg->remark = [this](int n) { remark(n); };
     if (dlg->empty()) {
         delete dlg;
+        if (examples) {
+            // [code 1000:3c51; obs: work/cmp/i1.png]
+            QMessageBox::information(
+                this, QStringLiteral("Komunikat"),
+                QString::fromUtf8("Brak przykładów przy aktualnie wybranym zakresie zadaniowym."));
+            return;
+        }
         // W_NO1 + " " + W_NO2 in a box titled W_ERR (1020:1be7).
         QMessageBox::warning(this, session_.word("W_ERR"),
                              session_.word("W_NO1") + QLatin1Char(' ') + session_.word("W_NO2"));
@@ -648,14 +692,30 @@ void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examp
     }
     connect(dlg, &QDialog::rejected, dlg, &QObject::deleteLater);
     connect(dlg, &QDialog::accepted, this, [this, dlg, name, examples] {
-        ExerciseWindow* w = dlg->chosen() ? openExercise(name, *dlg->chosen(), -1, examples) : nullptr;
+        ExerciseWindow* w = nullptr;
+        if (dlg->chosen() && isOpen(*dlg->chosen())) {
+            // [code 1000:3839; obs: work/cmp/a5.png]
+            QMessageBox box(QMessageBox::NoIcon, QStringLiteral("Uwaga!"), QStringLiteral("Zadanie aktualnie otwarte."),
+                            QMessageBox::Ok, this);
+            box.exec();
+        } else if (dlg->chosen()) {
+            w = openExercise(name, *dlg->chosen(), -1, examples);
+        }
         if (!w) {
             dlg->comeBack();
             return;
         }
-        // Once the exercise's window has closed and its result is recorded.
+        // It waits behind the exercise until that has closed and its result is recorded; then it is
+        // the visible one, in place of a chooser opened since.
+        if (chooser_ == dlg) chooser_ = nullptr;
         connect(w, &ExerciseWindow::closing, dlg, [this, dlg] {
-            if (!leaving_) dlg->comeBack();
+            if (leaving_) return;
+            if (chooser_ && chooser_ != dlg) {
+                chooser_->hide();
+                chooser_->deleteLater();
+            }
+            chooser_ = dlg;
+            dlg->comeBack();
         }, Qt::QueuedConnection);
     });
     if (chooser_) {
@@ -679,6 +739,14 @@ void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examp
     dlg->activateWindow();
 }
 
+bool MainWindow::isOpen(const pit::ChooserEntry& entry) const
+{
+    // By file, not by exercise: the original compares the file's name (DS:4118).
+    for (const ExerciseWindow* w : findChildren<ExerciseWindow*>())
+        if (w->isVisible() && w->property(kFileProperty) == fileKey(entry.archive, entry.member)) return true;
+    return false;
+}
+
 ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index,
                                          bool example)
 {
@@ -699,6 +767,7 @@ ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::Choose
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, topic, std::move(*ex), this);
+    w->setProperty(kFileProperty, fileKey(entry.archive, entry.member));
     connectExercise(w, example);
     if (example)
         w->setExample(topic);
@@ -745,6 +814,7 @@ ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& sec
     }
     if (!ex) return nullptr;
     auto* w = new ExerciseWindow(session_.folder(), res_, section, std::move(*ex), this);
+    w->setProperty(kFileProperty, fileKey(row.archive, row.member));
     w->setTest(section, store_->name());
     connectExercise(w, false);
     // The start goes in at once: a test left unfinished is not offered again (docs/tests.md).

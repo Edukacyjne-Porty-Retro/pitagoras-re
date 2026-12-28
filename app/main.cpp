@@ -334,7 +334,7 @@ int main(int argc, char** argv)
                 if (cli.isSet(studentOpt))
                     main.setStudent(cli.value(studentOpt));
                 StudentDialog dlg(data, main.store(), &main);
-                ZakresDialog zakres(session.scope(), res, &main);
+                ZakresDialog zakres(session.scope(), session.installedLevels(), res, &main);
                 std::unique_ptr<QDialog> results;
                 std::unique_ptr<ChooserDialog> chooser;
                 ExerciseWindow* exercise = nullptr;

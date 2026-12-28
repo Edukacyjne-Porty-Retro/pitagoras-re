@@ -93,7 +93,12 @@ places **[unconfirmed]**.
 | combo box (id 555) | 30,57 255 × 94 | always-open list: edit 3,3 249 × 18 inside a sunken frame drawn over 0,0 256 × 23; list 0,23 255 × 68 |
 | OK (699), Usuń (701), Pomoc (702) | 27 / 117 / 207, 170, 80 × 26 | |
 
-The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control.
+The prompt "Wybierz ucznia z listy lub dopisz nowego:" is painted, not a control. The student already
+chosen is in the field and selected in the list. OK without a name gives "Musisz podać imię." (no
+caption; the port's has the dialog's). Usuń takes the selected student, or the first, and asks "Czy
+chcesz bezpowrotnie usunąć ucznia *name* wraz z zapisem uzyskanych wyników?" (Pytanie, Tak and Nie);
+then the first student left is selected, or the field is empty **[code 1028:10f5, 1028:1be1; obs:
+work/cmp/e1–e4, h1–h3]**. OK after that: [results.md](results.md#students).
 
 ## Keyboard
 
@@ -308,6 +313,23 @@ Each `PITMENU` item and what the port does with it (the port's command ids are t
   either number besides the EXE **[data]**; what would run the program with them (a demo, a
   launcher) is **[unconfirmed]**. The port has no such switches.
 
+## What the original has and the port does not
+
+A check of everything the EXE contains against the port **[code, data; obs: work/cmp]**: every menu
+command, every entry of the windows' message tables (DMTs), every text in the data segment and every
+bitmap. What is left out, and why:
+
+| Item | Why |
+|---|---|
+| glossary, `PITMENU2`, start-up arguments (above); commands 103, 104, 105, 107 and message 0x423 | no menu, button or key reaches them |
+| teacher mode (DS:422f): "Nazwa pliku:", "podpunkt w zadaniu:", "ODP:", the button that fills in the answer | only the argument `120281` turns it on |
+| printing a textbook page ("Pitagoras Podręcznik") | its code starts with a jump over the rest (1030:3611) |
+| right-button handlers of the main window, the text pages and O programie | empty, or a jump over the rest (1000:2175, 1030:44f4, 1028:03a2) |
+| "Pitagoras Demo" | a flag of a demo edition (DS:1c9c), 0 in this one |
+| the spoken commentaries (`.play`) | switched off in the original ([media.md](media.md)) |
+| the EXE's own print, abort and printer dialogs | the platform's print dialog instead |
+| bitmaps `ARROW1`, `BRICK`, `CAM*`, `CYANB`, `GCA`, `INFL`, `LOGO`, `MBACK`, `PAR_B`, `SPEAKER*`, `WTR3`, `WTRB`, `AR*`, `MBT11*`, `RES*` | no reference to them, or only from the unreachable windows |
+
 ## Windows described elsewhere
 
 - The exit summary, Wyniki ogólne, Bieżąca sesja and Postępy w nauce: [results.md](results.md#windows).
@@ -350,16 +372,30 @@ button captions of the original are wider than bold Arial: the port draws both i
 
 ## The chooser ("Lista zadań")
 
-Top level at 464,210, 530 × 352 (client 524 × 320). It is not modal **[obs: work/iss; also the help
-topic `ZakZad`]**:
+Top level at 464,210, 530 × 352 (client 524 × 320). It is not modal **[obs: work/iss, work/cmp; also
+the help topic `ZakZad`]**:
 
 - While it is open, a double click on another topic in Tematy, or Przykłady, refills the same window.
 - OK hides it and opens the exercise. When the exercise or example closes, however it ends, the
   chooser is back at the same row, with a new preview and the new "Poprzedni wynik".
-- A topic opened while an exercise is open gets a second chooser, and both are there after the
-  exercise. The port keeps one: the new chooser replaces the hidden one.
-- Confirming Zakres leaves the chooser as it is. The port closes it when the levels changed, as its
-  files may no longer be in the scope.
+- A topic opened while an exercise is open gets a chooser of its own, so several exercises can be
+  open, each with its chooser waiting hidden behind it. With five, another topic only gives "Masz za
+  dużo otwartych zadań." (Komunikat) **[code 1000:3b1b, 1000:4606; obs: c1.tree]**. The original
+  counts the visible chooser too; the port only those behind an exercise, so four exercises still
+  leave room to change the topic. When an exercise closes, its chooser takes the place of a visible
+  one.
+- OK on a file whose exercise is open (compared by file, also when the preview shows another of its
+  exercises) gives "Zadanie aktualnie otwarte." (Uwaga!), then the chooser is back **[code 1000:3839;
+  obs: a5.png]**. The file of an open test counts as open too **[code 1000:0f89]**, but the Testy tab
+  itself has no such check, and tests do not count towards the five.
+- Przykłady on a topic without examples gives "Brak przykładów przy aktualnie wybranym zakresie
+  zadaniowym." (Komunikat), on a section "Musisz wybrać konkretny temat z danego działu."
+  (Informacja), in both tabs; a double click on a section does nothing **[code 1000:3c51, 1060:23d7;
+  obs: d1, d2, i1, i3]**.
+- While the first chooser opened is one of examples, a double click on a topic lists its examples
+  instead of its exercises **[code 1000:463b; obs: t1.png]**. The port does not copy this.
+- Confirming Zakres leaves the choosers as they are. The port closes them when the levels changed, as
+  their files may no longer be in the scope.
 
 | Control | Rectangle |
 |---|---|

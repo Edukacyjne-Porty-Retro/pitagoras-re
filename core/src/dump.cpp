@@ -641,7 +641,8 @@ std::vector<std::string> list_folder(const std::string& folder)
     std::vector<std::string> names;
     for (const auto& e : fs::recursive_directory_iterator(root))
         if (e.is_regular_file())
-            names.push_back(fs::relative(e.path(), root).generic_string());
+            // Not fs::relative, which follows links: a data folder may hold links to its files.
+            names.push_back(e.path().lexically_relative(root).generic_string());
     std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
         const std::string ua = upper(a), ub = upper(b);
         return ua != ub ? ua < ub : a < b;

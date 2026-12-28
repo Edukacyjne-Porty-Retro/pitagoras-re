@@ -87,6 +87,8 @@ work/m6t/f1.png, f1.tree]**:
 
 - Both first turn Tematy to its Testy tab, which stays after OK **[obs: work/iss/e0.png, g0.png]**.
   The toolbar's Zadania does not turn it back **[obs: work/iss/e1.png]**.
+- With no test in the scope there is no Testy tab, and both only show "Aby zobaczyć wyniki testów
+  musisz włączyć je w zakresie." (Informacja) **[code 1000:0084; obs: work/cmp/f2.png]**.
 - One group per section row of the Testy tab, named by the text between `*` and `[`.
 - The window is 580 wide and ceil(*n* / 2) × 85 + 135 high (220 for two sections), centred on the
   screen; frames as in Wyniki testu; OK at (310, *h* − 57) and Pomoc at (440, *h* − 57), 120 × 24.

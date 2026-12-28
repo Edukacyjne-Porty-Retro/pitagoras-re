@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <QFontMetrics>
 #include <QKeyEvent>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -284,7 +285,15 @@ void TopicsWindow::open(int tab, int row, bool examples)
     const auto& nodes = lists_[tab]->nodes();
     if (row < 0 || row >= static_cast<int>(nodes.size())) return;
     const pit::TreeNode& n = nodes[static_cast<std::size_t>(row)];
-    if (n.section || n.marker == n.raw.size()) return;
+    if (n.section || n.marker == n.raw.size()) {
+        // A double click on a section does nothing; Przykłady asks for a topic [code 1060:23d7; obs:
+        // work/cmp/d1.png, d2.png, i3.png].
+        if (examples)
+            QMessageBox(QMessageBox::NoIcon, QStringLiteral("Informacja"),
+                        QString::fromUtf8("Musisz wybrać konkretny temat z danego działu."), QMessageBox::Ok, this)
+                .exec();
+        return;
+    }
     if (tab == 1 && !examples)
         emit textbookOpened(text(n.label), n.ids);
     else

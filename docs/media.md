@@ -149,8 +149,9 @@ dialog) and 24 (chooser) were dropped because the Pomocnik was still busy.
 - At every start the program truncates `wpos.dat` (a text `Rewrite`, then `Close`)
   **[code 1000:5274]**, so the positions last for one run.
 - Opcje → Standardowe ustawienia okien (515) **[code 1000:4d08]**: with an exercise window open
-  (DS:3a7e > 0) the box "Aby zmiany odniosły skutek, okna z zadaniami muszą być zamknięte."
-  titled "Problem" (information icon) and nothing else **[obs: work/m6p/d3.png]**; otherwise "Zostały
+  or chooser open (DS:3a7e > 0; tests do not count, but the port counts them) the box "Aby zmiany
+  odniosły skutek, okna z zadaniami muszą być zamknięte." titled "Problem" (information icon) and
+  nothing else **[obs: work/m6p/d3.png]**; otherwise "Zostały
   przywrócone standardowe ustawienia okien." titled "Informacja", and `wpos.dat` is truncated.
 
 ## The port

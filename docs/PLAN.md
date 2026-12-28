@@ -8,10 +8,11 @@ Evidence labels, used in every document: **[data]** decoded from the files, **[c
 EXE (with address), **[obs]** observed in the running original, **[unconfirmed]** everything else.
 Files named under `work/` (screenshots, traces, window trees) are local and never committed.
 
-## Status (2026-12-23)
+## Status (2026-12-28)
 
 Everything the original can reach works in the port
-([the menu checklist](ui.md#menus-and-the-menu-checklist)). Milestones M0 to M6 are done. Of M7 (packaging and polish) these are left:
+([the menu checklist](ui.md#menus-and-the-menu-checklist)), checked against every command, message table
+and text of the EXE ([what is left out](ui.md#what-the-original-has-and-the-port-does-not)). Milestones M0 to M6 are done. Of M7 (packaging and polish) these are left:
 
 - The packages are unchecked on Windows, macOS and a clean Linux
   ([packaging.md](packaging.md#what-was-checked)).

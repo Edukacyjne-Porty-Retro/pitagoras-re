@@ -9,6 +9,8 @@
 
 #include <QString>
 
+#include <array>
+
 class Session {
 public:
     explicit Session(const QString& folder);
@@ -22,6 +24,9 @@ public:
 
     // Applies a scope as OK in "Zakres" does: the bank and the levels follow from it. Saved.
     void setScope(const pit::Scope& s);
+
+    // Whether the archive of Zakres's box k is in the data folder; ten boxes, five per scope.
+    std::array<bool, 10> installedLevels();
 
     // A value of PIT.WRD (CONTROL.DAT), as a QString.
     QString word(const char* key);

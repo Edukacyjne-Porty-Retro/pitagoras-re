@@ -30,6 +30,9 @@ It then reloads the levels: each `E` archive of `PIT.LST` in order, at most 8, i
 `LIST.DAT` records after the first (the archive number) up to `/E/` are collected with the archive's
 number **[code 10a0:0441]**.
 
+A box whose `MOD.DAT` archive is not in the data folder is grey (bitmap `D5301`) and cannot be
+clicked **[code 1010:0a10–0b48]**.
+
 The port reads `ZK.DAT`, `BANK.CFG` and `PIT.LST` as the starting state. It never writes the data
 folder: a scope chosen in the port's *Zakres* is kept in the port's settings, and the bank and levels
 follow from the rule above (`pit::scope_bank`, `pit::scope_levels`).

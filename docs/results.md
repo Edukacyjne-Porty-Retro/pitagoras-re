@@ -16,7 +16,11 @@ results file (three records, three progress points) copied into the Wine prefix
 - The results file is the stem plus the first record of the bank's `EXT.DAT` (`.DT2` for
   `PIT-L.BNK`, `.DT1` for `PIT-P.BNK`) **[data]**.
 - Choosing a student loads the file and clears the session list **[code 1018:0002]**; switching to
-  another student first saves the current one. The port keeps the files in
+  another student first saves the current one and shows the exit summary (below) for that student's
+  session; its OK and Anuluj both go on to the new student. OK on the student already chosen changes
+  nothing: the session goes on **[code 1028:147a, 1028:14f0; obs: work/cmp/p3, r1.tree, r2, s2]**.
+  Usuń takes the student off `userlist.pit` only; the results files stay **[code 1028:1be1]**. The
+  port keeps the files in
   `QStandardPaths::AppDataLocation/students` and writes nothing while the student has no records,
   like the original **[obs]**. A student list from an older port version (`QSettings` key
   `students`) is moved into `userlist.pit` once.
