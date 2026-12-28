@@ -37,7 +37,7 @@ Known gaps in the comparison with the original:
 | Help | Parse the user's `PIT.HLP` (WinHelp 4) at run time and show it in the app | owner |
 | `notepad.exe`, `calc.exe`, `pbrush.exe` | The port starts the platform's text editor, calculator and paint program ([tools.md](tools.md)) | owner, 2026-12-22 |
 | Conveniences the original lacks | Tematy follows the main window's height, mouse wheel, settings kept between runs, Escape and Tab in dialogs ([ui.md](ui.md)) | owner, 2026-12-23 |
-| Releases | Binary packages on GitHub, rebuilt on every push (`continuous`) and for version tags; no Apple developer account, so macOS packages are signed ad hoc only | owner, 2026-12-23 |
+| Releases | Binary packages on GitHub, rebuilt on every push and for version tags; the newest automatic build is marked Latest, named by its commit, published only after all tests pass, and replaces the previous one; no Apple developer account, so macOS packages are signed ad hoc only | owner, 2026-12-28 |
 
 ## 2. What the original is
 

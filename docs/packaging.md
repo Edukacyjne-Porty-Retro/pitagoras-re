@@ -50,15 +50,18 @@ cpack --config build/CPackConfig.cmake -C Release -B build/package
 
 ## Releases
 
-`.github/workflows/release.yml` builds the three packages with Qt 6.8 and Qt Multimedia
-(`build.yml` only builds and tests):
+`.github/workflows/release.yml` builds the three packages with Qt 6.8 and Qt Multimedia, and calls
+`build.yml` (which also runs by itself for other branches and pull requests) for the tests. Nothing
+is published unless all of them pass. `tools/publish-release.sh` then publishes:
 
-- A push to `main` or `master` (or a manual run) replaces the pre-release **continuous**: the tag
-  `continuous` is moved to the commit, the old release deleted and a new one made with the three
-  packages, named `pitagoras-continuous-…`. Runs of one branch do not overlap; a newer push cancels
-  an older run.
+- A push to `main` or `master` (or a manual run there) makes the release `build-<hash>`, marked
+  **Latest**, with packages named `pitagoras-<hash>-…`. Only when it is complete are the older
+  `build-…` releases and their tags deleted. A newer push cancels an older run, and a rerun of an old
+  run publishes nothing.
+- The tag has the prefix because git cannot tell a tag that is a bare hash from the commit.
 - A tag `vX.Y.Z` makes a release `Pitagoras vX.Y.Z` with packages `pitagoras-X.Y.Z-…` and
-  generated notes. The project version in `CMakeLists.txt` (bundle version) is set by hand.
+  generated notes, also marked Latest until the next push; it is never deleted. The project version
+  in `CMakeLists.txt` (bundle version) is set by hand.
 
 ## What was checked
 

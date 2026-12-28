@@ -1,9 +1,12 @@
+# Builds and tests on the three systems. The default branch and version tags are tested by
+# release.yml, which calls this workflow and publishes only when it passes.
 name: build
 
 on:
   push:
-    branches: ['**']
+    branches-ignore: [main, master]
   pull_request:
+  workflow_call:
 
 jobs:
   build:

@@ -13,7 +13,8 @@ programu Pitagoras 2000; ta wersja tylko czyta jej folder i nigdy niczego w nim 
 
 Gotowe pakiety są na stronie **Releases** repozytorium:
 
-- **continuous**: zbudowany z najnowszej wersji kodu, zastępowany po każdej zmianie,
+- **Latest** (`build-…`, z numerem commita): zbudowany automatycznie z najnowszej wersji kodu po
+  przejściu wszystkich testów; każdy następny zastępuje poprzedni,
 - **vX.Y.Z**: wydanie z numerem wersji, jeśli już jakieś jest.
 
 | System | Plik | Jak uruchomić |
