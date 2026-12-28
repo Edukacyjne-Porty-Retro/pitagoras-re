@@ -9,6 +9,13 @@ To niezależny projekt, niezwiązany z firmą Nahlik Soft. **Nie zawiera żadnyc
 zadań, obrazków, dźwięków ani tekstów. Do działania potrzebna jest własna, zainstalowana kopia
 programu Pitagoras 2000; ta wersja tylko czyta jej folder i nigdy niczego w nim nie zapisuje.
 
+![Okno główne z listą tematów](docs/images/main.png)
+
+![Zadanie z ułamkami i otwartym oknem Wskazówki](docs/images/exercise.png)
+
+Zrzuty ekranu pokazują tę wersję z danymi z własnej kopii oryginału; widoczna na nich grafika i treść
+zadań należą do autorów Pitagorasa 2000.
+
 ## Pobieranie
 
 Gotowe pakiety są na stronie **Releases** repozytorium:

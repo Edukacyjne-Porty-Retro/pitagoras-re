@@ -30,6 +30,7 @@ Known gaps in the comparison with the original:
 |---|---|---|
 | Target platforms | Windows, Linux, macOS (desktop only; no web, no mobile) | owner |
 | Fidelity bar | **Faithful look**: same windows, layouts, fonts, colours, wording and exact behaviour (scoring, answer checking, hints, navigation). Not pixel-identical. Standard Windows controls (push buttons, scroll bars, menus, message boxes) are the platform's own Qt controls; what the program paints itself (frames, captions, bitmap buttons, pages) is reproduced; button captions use Wine's bundled System font (decided 2026-12-22). | owner |
+| README screenshots | The two pictures of the port in `docs/images/` are committed, an exception to the rule against screenshots showing the original's art; no others | owner, 2026-12-28 |
 | Toolkit | Qt 6 Widgets (Core, Gui, Widgets, PrintSupport, Multimedia), LGPLv3, linked dynamically | owner |
 | Language / build | C++20, CMake; Python 3 for reference readers and test tools | proposed, in use |
 | Environment for the original | Debian i386 Wine 10.0 in a rootless Podman container | owner, 2026-12-21 |
