@@ -239,12 +239,12 @@ void TopicsWindow::reload()
     lists_[1]->setNodes(pit::parse_tree(session_.bankRecords("MPODR.DAT")));
 }
 
-void TopicsWindow::setTests(std::vector<pit::TestRow> rows)
+void TopicsWindow::setTests(std::vector<pit::TestRow> rows, bool selectLast)
 {
     tests_ = std::move(rows);
     pit::Lines lines;
     for (const auto& r : tests_) lines.push_back(r.line);
-    const int keep = lists_[2]->current();
+    const int keep = selectLast ? static_cast<int>(tests_.size()) - 1 : lists_[2]->current();
     lists_[2]->setNodes(pit::parse_tree(lines));
     // No test in the scope: no Testy tab [obs: work/m6h/z2.png, Klasa V alone].
     tabs_[2]->setVisible(!tests_.empty());

@@ -40,6 +40,9 @@ public:
     std::function<void(int)> remark;
     void announce();
 
+    // Shows the list again after its exercise: the same row, with a new preview and result.
+    void comeBack();
+
 protected:
     void paintEvent(QPaintEvent*) override;
 

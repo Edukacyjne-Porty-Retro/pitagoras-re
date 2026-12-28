@@ -279,7 +279,7 @@ Each `PITMENU` item and what the port does with it (the port's command ids are t
 | Wyniki → Bieżąca sesja | 303 | done | [results.md](results.md#windows) |
 | Wyniki → Wyniki ogólne | 304 | done | [results.md](results.md#windows) |
 | Wyniki → Postępy w nauce | 311 | done | [results.md](results.md#windows) |
-| Wyniki → Wyniki testów | 912 | done | [tests.md](tests.md) |
+| Wyniki → Wyniki testów | 912 | done, turns Tematy to Testy | [tests.md](tests.md) |
 | Wyniki → Drukuj wyniki... | 370 | done, through the platform's print dialog | [results.md](results.md#drukuj-wyniki) |
 | Narzędzia → Notatnik | 305 | the platform's text editor | [tools.md](tools.md) |
 | Narzędzia → Kalkulator | 306 | the platform's calculator | [tools.md](tools.md) |
@@ -350,7 +350,16 @@ button captions of the original are wider than bold Arial: the port draws both i
 
 ## The chooser ("Lista zadań")
 
-Top level at 464,210, 530 × 352 (client 524 × 320):
+Top level at 464,210, 530 × 352 (client 524 × 320). It is not modal **[obs: work/iss; also the help
+topic `ZakZad`]**:
+
+- While it is open, a double click on another topic in Tematy, or Przykłady, refills the same window.
+- OK hides it and opens the exercise. When the exercise or example closes, however it ends, the
+  chooser is back at the same row, with a new preview and the new "Poprzedni wynik".
+- A topic opened while an exercise is open gets a second chooser, and both are there after the
+  exercise. The port keeps one: the new chooser replaces the hidden one.
+- Confirming Zakres leaves the chooser as it is. The port closes it when the levels changed, as its
+  files may no longer be in the scope.
 
 | Control | Rectangle |
 |---|---|

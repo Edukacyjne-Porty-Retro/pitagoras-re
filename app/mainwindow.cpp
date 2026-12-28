@@ -293,6 +293,9 @@ void MainWindow::command(int id)
         dlg.remark = [this](int n) { remark(n); };
         dlg.exec();
     } else if (id == kCmdTests) {
+        // Both the menu item and the toolbar's Testy first turn Tematy to its Testy tab [obs:
+        // work/iss/e0.png, g0.png].
+        if (!testRows().empty()) topics_->showTab(2);
         TestsDialog dlg(testRows(), this);
         dlg.exec();
     } else if (id == kCmdOverall) {
@@ -578,6 +581,8 @@ void MainWindow::setStudent(const QString& name)
 {
     student_ = name;
     store_->choose(name);
+    refreshTests(true);  // the last row [obs: work/iss/e0.png]
+    if (chooser_) chooser_->update();  // the new student's previous result
 }
 
 void MainWindow::exitProgram()
@@ -616,26 +621,62 @@ void MainWindow::openZakres()
     tematyQuiet_ = true;  // 1010:02ab
     ZakresDialog dlg(session_.scope(), res_, this);
     if (dlg.exec() != QDialog::Accepted) return;
+    const pit::Lines levels = session_.levels();
     session_.setScope(dlg.scope());
+    // The original leaves an open chooser as it is; the port closes one whose files may no longer be
+    // in the scope.
+    if (chooser_ && session_.levels() != levels) chooser_->deleteLater();
     store_->scopeChanged();
     topics_->reload();
-    refreshTests();
+    refreshTests(true);  // the last row [obs: work/iss/i1.png]
 }
 
 void MainWindow::openTopic(const QString& name, const pit::Line& ids, bool examples)
 {
-    ChooserDialog dlg(session_, name, ids, examples, this);
-    dlg.previous = [this](const pit::ChooserEntry& e) { return store_->previous(e); };
-    dlg.remark = [this](int n) { remark(n); };
-    if (dlg.empty()) {
+    // The chooser is not modal: another topic, or Przykłady, refills the open one; while its exercise
+    // is open it is hidden, then it comes back [obs: work/iss] (docs/ui.md#the-chooser-lista-zadań).
+    auto* dlg = new ChooserDialog(session_, name, ids, examples, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose, false);
+    dlg->previous = [this](const pit::ChooserEntry& e) { return store_->previous(e); };
+    dlg->remark = [this](int n) { remark(n); };
+    if (dlg->empty()) {
+        delete dlg;
         // W_NO1 + " " + W_NO2 in a box titled W_ERR (1020:1be7).
         QMessageBox::warning(this, session_.word("W_ERR"),
                              session_.word("W_NO1") + QLatin1Char(' ') + session_.word("W_NO2"));
         return;
     }
-    dlg.announce();
-    if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
-    openExercise(name, *dlg.chosen(), -1, examples);
+    connect(dlg, &QDialog::rejected, dlg, &QObject::deleteLater);
+    connect(dlg, &QDialog::accepted, this, [this, dlg, name, examples] {
+        ExerciseWindow* w = dlg->chosen() ? openExercise(name, *dlg->chosen(), -1, examples) : nullptr;
+        if (!w) {
+            dlg->comeBack();
+            return;
+        }
+        // Once the exercise's window has closed and its result is recorded.
+        connect(w, &ExerciseWindow::closing, dlg, [this, dlg] {
+            if (!leaving_) dlg->comeBack();
+        }, Qt::QueuedConnection);
+    });
+    if (chooser_) {
+        dlg->move(chooser_->pos());
+        chooser_->hide();
+        chooser_->deleteLater();
+    } else {
+        // At 464,210 with the main window at 25,25, beside most of Tematy [obs: work/iss/a0.tree].
+        QPoint at = pos() + QPoint(439, 185);
+        if (const QScreen* s = screen()) {
+            const QRect r = s->availableGeometry();
+            at.setX(std::max(r.left(), std::min(at.x(), r.right() - dlg->width() - 8)));
+            at.setY(std::max(r.top(), std::min(at.y(), r.bottom() - dlg->height() - 40)));
+        }
+        dlg->move(at);
+    }
+    chooser_ = dlg;
+    dlg->announce();
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
 }
 
 ExerciseWindow* MainWindow::openExercise(const QString& topic, const pit::ChooserEntry& entry, int index,
@@ -690,9 +731,9 @@ std::vector<pit::TestRow> MainWindow::testRows()
     return store_->testRows([this](const pit::Line& a, const pit::Line& m) { return exerciseCount(a, m); });
 }
 
-void MainWindow::refreshTests()
+void MainWindow::refreshTests(bool selectLast)
 {
-    if (topics_) topics_->setTests(testRows());
+    if (topics_) topics_->setTests(testRows(), selectLast);
 }
 
 ExerciseWindow* MainWindow::openTest(const pit::TestRow& row, const QString& section)

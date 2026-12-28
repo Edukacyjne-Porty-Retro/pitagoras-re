@@ -39,6 +39,7 @@ private:
     bool show_ = true;
 };
 
+class ChooserDialog;
 class ExerciseWindow;
 class Pomocnik;
 class SoundChannel;
@@ -113,7 +114,7 @@ private:
     void keep(const QString& key, const QVariant& value);
     void buildMenu(const ExeResources& res);
     void buildToolbar(const ExeResources& res);
-    void refreshTests();
+    void refreshTests(bool selectLast = false);
     void chooseStudent(bool atStart);
     QAction* menuAction(int id) const;
     void setSoundOn(bool on);
@@ -153,5 +154,6 @@ private:
     // DS:2dac: set by the student dialog and Zakres; the next Zadania selection sends no remark 14.
     bool tematyQuiet_ = false;
     // The last closed exercise window's place and client size, for this run (wpos.dat in the original).
+    QPointer<ChooserDialog> chooser_;  // the only chooser, hidden while its exercise is open
     std::optional<QRect> exercisePlace_;
 };

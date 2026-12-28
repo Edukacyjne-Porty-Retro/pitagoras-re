@@ -59,8 +59,9 @@ public:
     static int heightFor(int mainClientHeight);
     TopicsWindow(Session& session, const ExeResources& res, QWidget* parent);
     void reload();  // after the scope changed
-    // The Testy tab's rows (docs/tests.md#the-testy-tab); the selection is kept by row.
-    void setTests(std::vector<pit::TestRow> rows);
+    // The Testy tab's rows (docs/tests.md#the-testy-tab); the selection is kept by row, or moved to
+    // the last row, as after choosing a student or a scope.
+    void setTests(std::vector<pit::TestRow> rows, bool selectLast = false);
     TopicList* list(int tab = 0) const { return lists_[tab]; }
     const std::vector<pit::TestRow>& tests() const { return tests_; }
     void showTab(int tab);

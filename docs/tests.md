@@ -33,6 +33,7 @@ The rows are built when Tematy is filled (`pit::test_rows`) **[code 1060:1712, 1
 - The panel under the list shows nothing for sections and open tests. For a red row it shows red
   "Wynik:" at 10,10 and "Czas:" at 150,10, the result bar below "Wynik:" and the duration (below)
   at 150,30 (`TestResult_Paint` 1060:0353) **[obs: work/m6t/u1.png]**.
+- The last row is selected at first, also after Zakres **[obs: work/iss/e0.png, i1.png]**.
 - The Testy tab has no Przykłady button **[obs: work/m6t/a1.png]**.
 
 ## The test window
@@ -84,6 +85,8 @@ leaving out the parts that are zero: `2 min. 12 sek.`, `1 godz. 5 sek.`, `27 sek
 Wyniki → Wyniki testów (menu 912, also the toolbar's Testy) **[code 1090:229b, 1090:2937; obs:
 work/m6t/f1.png, f1.tree]**:
 
+- Both first turn Tematy to its Testy tab, which stays after OK **[obs: work/iss/e0.png, g0.png]**.
+  The toolbar's Zadania does not turn it back **[obs: work/iss/e1.png]**.
 - One group per section row of the Testy tab, named by the text between `*` and `[`.
 - The window is 580 wide and ceil(*n* / 2) × 85 + 135 high (220 for two sections), centred on the
   screen; frames as in Wyniki testu; OK at (310, *h* − 57) and Pomoc at (440, *h* − 57), 120 × 24.

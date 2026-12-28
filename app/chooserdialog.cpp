@@ -123,6 +123,17 @@ void ChooserDialog::announce()
     }
 }
 
+void ChooserDialog::comeBack()
+{
+    preview(list_->currentRow());
+    const QPoint at = pos();
+    show();
+    move(at);
+    raise();
+    activateWindow();
+    list_->setFocus();
+}
+
 void ChooserDialog::remarkFor(int row)
 {
     // 1020:0291, only for the exercises' list: the previous result below 60 % gives 21, below 90 %
