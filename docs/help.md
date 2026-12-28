@@ -167,6 +167,10 @@ and the topic's title.
     sorted, match them title for title **[data]**.
   - A context string not in the file (the `t…` names) shows the port's own box "Temat pomocy nie
     istnieje." (WinHelp's own wording is not reproduced).
+  - WinHelp is a program of its own, so it works under any window of Pitagoras. In the port the help's
+    windows become children of the newest modal dialog while one is open, as Qt blocks all others.
+    They are also activated, not only raised, because on Wayland raising does nothing and a topic
+    chosen in the contents stayed behind the main window.
 - Which topic opens where, from the code (table above):
   - Zakres `OkZakres`, Wybór ucznia `OkWybUcz`, the chooser `PrzykWyb`/`ZakZad`, the results windows
     `OkWyn…`: the Pomoc button and F1. Each of these windows has one call in its button handler and
@@ -177,8 +181,8 @@ and the topic's title.
     `Testy` in test mode). In test mode the original's handler sends `Testy` under F1 and then, with
     no test of the key, `RozZad` too **[code 1030:0771–07b8]**; which one WinHelp ends on is
     **[unconfirmed]**, and the port opens `Testy`.
-  - The hints window: F1 `Rozzad`; the textbook: F1 `ZakPod`. One handler serves both and sends `ZakPod` when the page object's byte
-    +0x8d is set **[code 1030:29f8–2a2e]**, which the constructor does for the textbook **[code
+  - The hints window: F1 `Rozzad`; the textbook: F1 `ZakPod`. One handler serves both and sends
+    `ZakPod` when the page object's byte +0x8d is set **[code 1030:29f8–2a2e]**, which the constructor does for the textbook **[code
     1030:60b4–60bc]**.
 - Under Wine the original's help shows the contents topic ("Charakterystyka programu") for every
   Pomoc button, because Wine's WinHelp ignores the `JumpID` macro HLOAD.BIN sends after

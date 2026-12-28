@@ -17,6 +17,7 @@
 #include <QStyle>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 #include <cstdio>
@@ -645,8 +646,12 @@ HelpContents::HelpContents(const HelpDocument& doc, const QString& cntPath, QWid
 void HelpContents::choose()
 {
     QTreeWidgetItem* item = tree_->currentItem();
-    if (!item || item->childCount())
+    if (!item)
         return;
+    if (item->childCount()) {  // a book: Wyświetl opens or closes it, as a double click does
+        item->setExpanded(!item->isExpanded());
+        return;
+    }
     const int t = doc_.topicOf(item->data(0, Qt::UserRole).toString());
     if (t >= 0) {
         emit topicChosen(t);
@@ -682,6 +687,51 @@ bool load()
     return true;
 }
 
+// The original's help is a program of its own (WinHelp), so it works whatever window of Pitagoras is
+// open. In the port a modal dialog blocks every other window except its own (transient) children, so
+// the help's windows are made children of the newest modal dialog while there is one.
+class ModalFollower : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* o, QEvent* e) override
+    {
+        // A widget gets Show before its window becomes modal, and Hide once it no longer is.
+        if (e->type() == QEvent::Show || e->type() == QEvent::Hide) {
+            auto* w = qobject_cast<QWidget*>(o);
+            if (w && w->isWindow() && w->isModal())
+                follow(e->type() == QEvent::Show ? w->windowHandle() : QGuiApplication::modalWindow());
+        }
+        return false;
+    }
+    static void follow(QWindow* modal)
+    {
+        for (QWidget* w : {static_cast<QWidget*>(window_), static_cast<QWidget*>(contents_)})
+            // Not for a dialog that belongs to the help itself (a warning), which would make a cycle.
+            if (w && w->windowHandle() && w->windowHandle() != modal &&
+                !(modal && w->windowHandle()->isAncestorOf(modal)))
+                w->windowHandle()->setTransientParent(modal);
+    }
+};
+
+// Shows a window of the help in front, also when it was open behind the others: raise() alone does
+// nothing on Wayland, where only an activation brings a window forward.
+void present(QWidget* w)
+{
+    static ModalFollower* follower = nullptr;
+    if (!follower) {
+        follower = new ModalFollower(qApp);
+        qApp->installEventFilter(follower);
+    }
+    w->winId();  // creates the window handle
+    ModalFollower::follow(QGuiApplication::modalWindow());
+    if (w->isMinimized())
+        w->showNormal();
+    else
+        w->show();
+    w->raise();
+    w->activateWindow();
+}
+
 HelpWindow* ensureWindow()
 {
     if (!window_) {
@@ -712,9 +762,7 @@ void topic(const QString& context)
     }
     HelpWindow* w = ensureWindow();
     w->showTopic(t);
-    w->show();
-    w->raise();
-    w->activateWindow();
+    present(w);
 }
 
 void contents()
@@ -729,13 +777,10 @@ void contents()
         QObject::connect(contents_, &HelpContents::topicChosen, [](int t) {
             HelpWindow* w = ensureWindow();
             w->showTopic(t);
-            w->show();
-            w->raise();
+            present(w);
         });
     }
-    contents_->show();
-    contents_->raise();
-    contents_->activateWindow();
+    present(contents_);
 }
 
 void bind(QWidget* window, QAbstractButton* button, const QString& context)
